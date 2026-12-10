@@ -11,7 +11,7 @@ namespace HakoOnna.Rules
         public sealed class ContainerInfo
         {
             public string Room = "";          // HouseGraph room id
-            public bool GroundFloor = true;   // the house plan lies only downstairs (rework 7.10)
+            public bool GroundFloor = true;   // a house plan lies only downstairs (rework 7.10); none is placed since 2026-12-04
             public bool Long;                 // takes the wooden sword, the shotgun and the metal detector, about 1.1 m (rework 2.6)
             public bool NoGasoline;           // the can does not fit (V1.4 3.6: Oku_Tansu_03 for now)
         }
@@ -37,14 +37,16 @@ namespace HakoOnna.Rules
             // The user, 2026-12-01: as many keys as locks, plus three. A box key per padlock, a room key per locked
             // room, a garden key per glass door to the main garden (GardenKeys), and the three spares are box keys.
             public int SpareBoxKeys = 3;
-            public int GardenKeys = 2;
+            // 2 → 3 (the user, 2026-12-05: the east engawa's north door to the back yard takes a garden key too).
+            public int GardenKeys = 3;
             public int MinFreeBoxKeys = 6;
             // The user, 2026-12-01: indoors : yards = 8 : 2, and indoors favour the tabletops. Weights per spot, so where
             // each key lies is still drawn anew every match. A tabletop spot weighs 4 floor spots: about half the keys on
             // indoor spots lie on tabletops, and no spot gets a key in more than half the matches (the user, 2026-12-02,
             // kept that rule over "about six in ten on tabletops", which needs weight 6 and fills one spot in 55%).
             public double OutdoorKeyShare = .2;
-            public double TabletopWeight = 4;
+            // 4 → 3.75 (2026-12-05): with the third garden key, 4 put one tabletop spot over half the matches.
+            public double TabletopWeight = 3.75;
             // The yards (key spot groups that are not rooms; HouseBlockoutGenerator.KeyAreas).
             public string[] Yards = { "Forecourt", "BackYard", "MainGarden" };
             // The yard that only a garden key opens: no garden key lies there, and its box keys are not "free".
@@ -62,21 +64,32 @@ namespace HakoOnna.Rules
         }
 
         // Rework 2.4: how many of each go into the containers. `perExplorer` on top of `count`.
+        // The user, 2026-12-04, after the first playtest: four talismans (three before), two omamori fewer than there
+        // are explorers (“御守的数量改成人数-2个”: one with three explorers, three with five; first said as one each the
+        // same day, two in all before), three batteries for each explorer (two before), and no house plan: the
+        // yamabushi carries it (MatchRules.Corpse.cs). A count below zero places none.
         private static readonly (ItemKind kind, int count, int perExplorer)[] List =
         {
-            (ItemKind.Map, 1, 0),
             (ItemKind.Bokken, 1, 0), (ItemKind.Shotgun, 1, 0), (ItemKind.MetalDetector, 1, 0), (ItemKind.Nata, 1, 0), (ItemKind.Kama, 1, 0),
             (ItemKind.ShellBox, 3, 0),
             (ItemKind.Gasoline, 1, 0),
-            (ItemKind.Diary, 6, 0), (ItemKind.CalendarPage, 1, 0), (ItemKind.WellClue, 2, 0), (ItemKind.Ofuda, 3, 0),
+            // No well clue any more (the user, 2026-12-05: “移除井的线索”); the well needs only its three parts.
+            (ItemKind.Diary, 6, 0), (ItemKind.CalendarPage, 1, 0), (ItemKind.Ofuda, 4, 0),
             (ItemKind.Bucket, 1, 0), (ItemKind.Rope, 1, 0), (ItemKind.Pulley, 1, 0),
             (ItemKind.Matches, 12, 0), // 8 → 12 (user 2026-12-03, with the lamps going from 12 to 20)
-            (ItemKind.Tonic, 4, 0), (ItemKind.Omamori, 2, 0),
+            (ItemKind.Tonic, 4, 0), (ItemKind.Omamori, -2, 1),
             (ItemKind.DipNeedle, 1, 0), (ItemKind.BloodMirror, 1, 0), (ItemKind.Thermometer, 1, 0),
             (ItemKind.PhotoFrame, 1, 0), (ItemKind.Kokkuri, 1, 0),
             (ItemKind.Trap, 2, 0), (ItemKind.Film, 2, 0),
+            // Batteries: two per explorer again (the user, 2026-12-05: “电池数量改回人数x2”).
             (ItemKind.Batteries, 0, 2), (ItemKind.Bag, 0, 2),
+            // Healing (the user, 2026-12-09): one bandage more than there are explorers; the first-aid kit is
+            // FirstAidKits, below.
+            (ItemKind.Bandage, 1, 1),
         };
+
+        // One first-aid kit, two from four explorers on (the user, 2026-12-09: “急救箱 1–2 个”).
+        public static int FirstAidKits(int explorers) => explorers >= 4 ? 2 : 1;
 
         // Everything a match of that many explorers puts into containers, the hard-to-place things first.
         public static List<ItemKind> ItemsFor(int explorers)
@@ -85,6 +98,7 @@ namespace HakoOnna.Rules
             foreach (var (kind, count, perExplorer) in List)
                 for (int i = 0; i < count + perExplorer * Math.Max(1, explorers); i++)
                     items.Add(kind);
+            for (int i = 0; i < FirstAidKits(explorers); i++) items.Add(ItemKind.FirstAidKit);
             return items;
         }
 
@@ -151,7 +165,7 @@ namespace HakoOnna.Rules
             //    are at least as many things as containers (V1.4 3.6 step 5).
             var items = ItemsFor(input.Explorers);
             int ordered = 0;
-            while (ordered < items.Count && (items[ordered] == ItemKind.Map || IsWeapon(items[ordered]) || IsLong(items[ordered]) ||
+            while (ordered < items.Count && (IsWeapon(items[ordered]) || IsLong(items[ordered]) ||
                 items[ordered] == ItemKind.ShellBox || items[ordered] == ItemKind.Gasoline)) ordered++;
             Shuffle(items, random, ordered);
             var candidates = new List<int>();
@@ -232,6 +246,48 @@ namespace HakoOnna.Rules
         }
 
         private const int Reachable = 0, Free = 1, Any = 2;
+
+        // A dead explorer's key goes back onto a key spot (the user, 2026-12-04: “玩家死亡身上所携带的钥匙会散落在地图
+        // 各处”; MatchRules.Death.cs). Drawn as a match lays its keys out (step 3 above): two in ten in the yards, the
+        // rest indoors, a tabletop indoors weighing more than the floor; a room key never behind a door that is still
+        // locked, a garden key neither there nor in the main garden, a box key anywhere; and on the other side when
+        // its own has no spot left. `taken`: the spots something lies on now. `shutRooms`: the rooms still locked.
+        // The spot, or -1: there is none for this key.
+        public static int RespotKey(ItemKind key, IReadOnlyList<string> spotGroups, IReadOnlyList<bool> spotOnTop,
+            IReadOnlyList<bool> taken, ICollection<string> shutRooms, Settings settings, Random random)
+        {
+            if (spotGroups == null) throw new ArgumentNullException(nameof(spotGroups));
+            if (random == null) throw new ArgumentNullException(nameof(random));
+            settings = settings ?? new Settings();
+            int first = random.NextDouble() < settings.OutdoorKeyShare ? 1 : 0;
+            for (int turn = 0; turn < 2; turn++)
+            {
+                int side = turn == 0 ? first : 1 - first;
+                double total = 0;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    // First the weights are added up, then the spot is drawn among them.
+                    double pick = pass == 0 ? 0 : random.NextDouble() * total;
+                    int chosen = -1;
+                    for (int i = 0; i < spotGroups.Count; i++)
+                    {
+                        string group = spotGroups[i];
+                        bool yard = Array.IndexOf(settings.Yards, group) >= 0;
+                        if ((yard ? 1 : 0) != side || (taken != null && i < taken.Count && taken[i])) continue;
+                        if (key != ItemKind.BoxKey && shutRooms != null && shutRooms.Contains(group)) continue;
+                        if (key == ItemKind.GardenKey && group == settings.MainGarden) continue;
+                        double weight = !yard && spotOnTop != null && i < spotOnTop.Count && spotOnTop[i] ? settings.TabletopWeight : 1;
+                        if (pass == 0) { total += weight; continue; }
+                        chosen = i;
+                        pick -= weight;
+                        if (pick < 0) break;
+                    }
+                    if (pass == 1 && chosen >= 0) return chosen;
+                    if (total <= 0) break;
+                }
+            }
+            return -1;
+        }
 
         // On a spot of that side, or of the other side if that one is full.
         private static bool PlaceOnSide(ItemKind key, List<int>[,] pools, int side, int pool, double[] weight, Result result, Random random) =>

@@ -27,8 +27,9 @@ namespace HakoOnna.Art
         const float GutterTime = .5f;   // 被吹灭：火苗乱抖到灭（秒）
         const float SwingTime = 2.6f;   // 被吹灭以后灯在钩子上晃到停（秒）
         const float SwingDeg = 6f;
-        /// <summary>离镜头这么远的灯不画光：雾（Exp² 0.17）10 m 外只剩 5%，灯照到的地方离镜头更远；也省掉它的 6 张阴影图。</summary>
-        public const float CullDistance = 16f;
+        /// <summary>离镜头这么远的灯不画光：雾（Exp² 0.17）10 m 外只剩 5%，灯照到的地方离镜头更远；也省掉它的 6 张阴影图。
+        /// 2026-12-04：照亮范围 8 → 16 m（用户：范围和亮度翻倍），这个距离跟着 16 → 24 m，不然 16 m 外的灯照到镜头跟前的那一片会突然亮起 / 灭掉。</summary>
+        public const float CullDistance = 24f;
         /// <summary>
         /// 同时照亮周围的灯最多几盏：离镜头最近的几盏点着的灯（别的楼层的排在后面）。一盏是一个带软阴影的点光源（6 张 256² 阴影图），
         /// 费的是把周围 5 m 的东西画 6 遍。2026-11-29 审图机器（批处理编辑器、1080p）12 盏全点着时：名额 4 盏 +3.7 ms、3 盏 +2.75 ms、2 盏 +1.7 ms、不限 +6.5 ms；

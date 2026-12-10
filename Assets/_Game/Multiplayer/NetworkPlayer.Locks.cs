@@ -15,6 +15,9 @@ namespace HakoOnna.Multiplayer
     // watch the others from then on, like the taken, and the match ends when nobody is left inside.
     public sealed partial class NetworkPlayer
     {
+        // Room doors and the gate open as fast as this explorer's hands allow (ExplorerStats.Unlock, 2026-12-09).
+        private float DoorUnlockSeconds => config.doorUnlockSeconds / (float)Stats.Unlock;
+
         internal enum Hold : byte { None, Box, Door, Gate, Salvage }
 
         // How far past the gate's line (m, toward the road) counts as out.
@@ -45,7 +48,7 @@ namespace HakoOnna.Multiplayer
 
         private bool AimsAtGate(Vector3 direction) =>
             session.Gate && float.IsFinite(direction.sqrMagnitude) && Mathf.Abs(direction.sqrMagnitude - 1) < .01f &&
-            SightRay(transform.position + Vector3.up * CurrentEyeHeight, direction, out var hit, config.SearchReach,
+            SightRay(AimEye, direction, out var hit, config.SearchReach,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && session.Gate.Holds(hit.transform);
 
         // Owner: E on something locked.
@@ -61,6 +64,10 @@ namespace HakoOnna.Multiplayer
         private void UpdateHold(Keyboard keyboard, bool focused)
         {
             if (hold == Hold.None) return;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // TestUnlockBox: E stays down until the server answers.
+            if (smokeHoldingLock) return;
+#endif
             bool on = focused && keyboard.eKey.isPressed &&
                 (hold == Hold.Box ? aimed == holdId : hold == Hold.Door ? aimedDoor == holdId : hold == Hold.Salvage ? aimedWell : aimedGate);
             if (on) return;
@@ -79,7 +86,7 @@ namespace HakoOnna.Multiplayer
             if (valid && kind == Hold.Box && id >= 0 && id < session.Containers.Length && LookTarget(direction) == id)
             {
                 session.Rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
-                if (session.Rules.BeginUnlock(PlayerId, id)) seconds = config.unlockSeconds;
+                if (session.Rules.BeginUnlock(PlayerId, id)) seconds = (float)session.Rules.UnlockSecondsOf(PlayerId);
                 else if (session.Rules.IsLocked(id) && !explorer.Has(ItemKind.BoxKey)) session.Tell(LocalSession.HouseEvent.BoxRattled, id);
             }
             else if (valid && kind == Hold.Door && id >= 0 && id < session.Doors.Length)
@@ -88,7 +95,7 @@ namespace HakoOnna.Multiplayer
                 if (door == id && session.Doors[id].Locked)
                 {
                     var key = session.DoorKey(id);
-                    if (key.HasValue && explorer.Has(key.Value)) seconds = config.doorUnlockSeconds;
+                    if (key.HasValue && explorer.Has(key.Value)) seconds = DoorUnlockSeconds;
                     else
                     {
                         session.Doors[id].Rattle();
@@ -98,7 +105,7 @@ namespace HakoOnna.Multiplayer
             }
             else if (valid && kind == Hold.Gate && AimsAtGate(direction) && !session.Gate.Unlocked)
             {
-                if (explorer.Has(ItemKind.GateKey)) seconds = config.doorUnlockSeconds;
+                if (explorer.Has(ItemKind.GateKey)) seconds = DoorUnlockSeconds;
                 else session.Tell(LocalSession.HouseEvent.GateRattled);
             }
             else if (valid && kind == Hold.Salvage) seconds = SalvageSeconds(direction);
@@ -144,7 +151,7 @@ namespace HakoOnna.Multiplayer
         {
             if (serverHold == Hold.None) return;
             double now = NetworkManager.ServerTime.Time;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             float reach = config.SearchReach + .4f;
             if (explorer.Role != Role.Explorer || now > serverHoldEnds + 1)
             {
@@ -229,7 +236,7 @@ namespace HakoOnna.Multiplayer
         {
             yield return new WaitForSecondsRealtime(.5f);
             if (!this || !IsSpawned) yield break;
-            session.AddSpectator(OwnerClientId);
+            session.AddSpectator(MatchId);
             NetworkObject.Despawn();
         }
 
@@ -315,6 +322,15 @@ namespace HakoOnna.Multiplayer
         }
 
         internal bool TestEscaped => escaped;
+
+        // RunLocalNetwork.ps1 -Dead: E held on a locked container (a box key in the bag) until it is open or refused.
+        private bool smokeHoldingLock;
+        internal void TestUnlockBox(int id, Vector3 direction)
+        {
+            smokeHoldingLock = true;
+            TryLock(Hold.Box, id, direction);
+        }
+        internal bool TestHolding => hold != Hold.None;
 
         // The ending shots (EndingShots): set the pawn down somewhere, and end the match one way or another.
         internal void TestStandAt(Vector3 position, float facing)

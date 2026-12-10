@@ -13,27 +13,30 @@ namespace HakoOnna.Multiplayer
     //   Left button with a thing in hand: a talisman is stuck on a container (held) or on her (a press, close to her);
     //     the tonic is drunk (held); a trap is set (held); a blade swings, the shotgun fires; the dip needle, the blood
     //     mirror, her photo frame and the kokkuri sheet are used; the camera takes a picture.
-    //   R: the flashlight gets a battery, the camera a roll of film (both held); the shotgun is reloaded (one press: the
-    //     reload runs to the end of the hands' animation, and only then does the gun fire).
+    //   R: the flashlight, the walkie-talkie or the metal detector gets a battery, the camera a roll of film (all
+    //     held); the shotgun is reloaded (one press: the reload runs to the end of the hands' animation, and only then
+    //     does the gun fire).
     //   E at an oil lamp, with matches in the bag: the lamp is lit.
-    //   Held by her with a charm or a talisman in the bag: the keys shown, in order, in time (self-rescue).
-    // Also here: the flashlight's charge, the thermometer and the metal detector, the five personal routes (7.14), and
-    // the task list at the left edge (7.11). The bag's charge gauges and waits: NetworkPlayer.ItemWaits.cs.
+    //   Held by her with a charm or a talisman in the bag: the keys shown, in order, in time (self-rescue). The one
+    //     key at the container she hides in is the same row (NetworkPlayer.OpenRescue.cs).
+    // Also here: the flashlight's charge, the thermometer, the five personal routes (7.14), and the task list at the
+    // left edge (7.11). The bag's charge gauges and waits: NetworkPlayer.ItemWaits.cs. The metal detector:
+    // NetworkPlayer.Detector.cs. What each thing in hand is for and its keys, on the right: NetworkPlayer.ItemHelp.cs.
     // What the hands do with all this is NetworkPlayer.Hands.cs (the art's ExplorerHands); the calls into it are marked
     // "hands". Not here yet: the sounds of all this, and Miho's picture of a teammate being dragged into a container.
     public sealed partial class NetworkPlayer
     {
-        internal enum Use : byte { None, Ofuda, Tonic, Reload, Battery, Trap, Film }
-        private enum Said : byte { GunEmpty, NoFilm, PhotoCaught, PhotoNothing, PersonalDone, Snared, Freed, NoShells, FilmLeft }
+        internal enum Use : byte { None, Ofuda, Tonic, Reload, Battery, Trap, Film, Heal, HealMate }
+        private enum Said : byte { GunEmpty, NoFilm, PhotoCaught, PhotoNothing, PersonalDone, Snared, Freed, NoShells, FilmLeft, PhotoEnded }
 
         private const float NoteSeconds = 6f;
         private const int Miho = 1, Kenta = 2, Yuka = 3, Naoki = 4;
         private static readonly string[] UseKeys =
-            { "", "hud.sticking", "hud.drinking", "hud.reloading", "hud.swapping", "hud.settingTrap", "hud.loadingFilm" };
+            { "", "hud.sticking", "hud.drinking", "hud.reloading", "hud.swapping", "hud.settingTrap", "hud.loadingFilm", "hud.healing", "hud.healingMate" };
         private static readonly string[] SaidKeys =
         {
             "hud.gunEmpty", "hud.noFilm", "hud.photoCaught", "hud.photoNothing", "hud.personalDone", "hud.snared",
-            "hud.freed", "hud.noShells", "hud.filmLeft",
+            "hud.freed", "hud.noShells", "hud.filmLeft", "hud.photoEnded",
         };
         private static readonly string[] ThermoKeys = { "hud.thermoLow", "hud.thermoMid", "hud.thermoHigh" };
         private static readonly string[] NeedleKeys = { "hud.needleDown", "hud.needleLevel", "hud.needleUp" };
@@ -55,7 +58,7 @@ namespace HakoOnna.Multiplayer
         // 17–19: pictures on the roll; 20: the tonic works; 21: caught in a trap; 22–28: the walkie-talkie's charge in
         // percent (rework 7.4, 7.9).
         private readonly NetworkVariable<int> itemState = new(100 << 2 | 100 << 22, NetworkVariableReadPermission.Owner);
-        // The box key the metal detector points out (a ground item's network id; 0: none).
+        // The box key the metal detector marks: the nearest one (a ground item's network id; 0: none).
         private readonly NetworkVariable<ulong> detected = new(0, NetworkVariableReadPermission.Owner);
         // For everyone: 255 while the flashlight has charge to spare, less as it runs low (the beam dims).
         private readonly NetworkVariable<byte> lampLevel = new(255);
@@ -80,6 +83,8 @@ namespace HakoOnna.Multiplayer
         private ItemKind serverUseKind;
         private double serverUseEnds;
         private bool wasHeldByHer, seenInHunt;
+        // Traps catch only her since 2026-12-05, so an explorer is never snared; the field and its bit stay for a
+        // possible return (nothing sets them).
         private float snaredUntil;
         private readonly HashSet<int> roomsSeen = new HashSet<int>();
 
@@ -92,7 +97,7 @@ namespace HakoOnna.Multiplayer
         private bool Caught => (itemState.Value & (1 << 21)) != 0;
         private int RadioPercent => (itemState.Value >> 22) & 127;
 
-        private int Seat => session.CharacterFor(OwnerClientId);
+        private int Seat => session.CharacterFor(MatchId);
         private ItemKind? HeldNow => selected.Value >= 0 && selected.Value < explorer.Capacity ? explorer.Inventory[selected.Value] : null;
         private static bool Unit(Vector3 direction) => float.IsFinite(direction.sqrMagnitude) && Mathf.Abs(direction.sqrMagnitude - 1) < .01f;
         private bool ItemActor => explorer != null && RouteActor && serverUse == Use.None && !HeldByHer;
@@ -121,6 +126,8 @@ namespace HakoOnna.Multiplayer
         // open. True: the press was spent here, or something is being done that nothing else may interrupt.
         private bool UseItems(Keyboard keyboard, bool free, Vector3 direction)
         {
+            // A teammate in her hands in front of a talisman: E is that and nothing else (NetworkPlayer.Rescue.cs).
+            if (MateRescueKey(keyboard, free, direction)) return true;
             var mouse = Mouse.current;
             bool nothingAimed = aimed < 0 && aimedDoor < 0 && !aimedGround && !aimedSafe && !aimedGate && !aimedWell && !aimedFire && !aimedShed &&
                 !aimedCorpse;
@@ -131,9 +138,15 @@ namespace HakoOnna.Multiplayer
                 // hands have put in every shell they show and shut it (the user, 2026-12-03: firing in the middle of the
                 // reload looked wrong; letting go of R used to stop it with nothing loaded while the hands went on).
                 // Putting the gun away, a search or her hands still end it on the server (TickUse).
+                // Healing a teammate: the right button, and they stay close (NetworkPlayer.Health.cs).
                 bool on = use == Use.Reload ? HeldKind == useKind :
-                    free && (useOnKey ? keyboard.rKey.isPressed : mouse != null && mouse.leftButton.isPressed) &&
-                    HeldKind == useKind && (use != Use.Ofuda || aimed == useId);
+                    free && (useOnKey ? keyboard.rKey.isPressed :
+                        mouse != null && (use == Use.HealMate ? mouse.rightButton.isPressed : mouse.leftButton.isPressed)) &&
+                    HeldKind == useKind && (use != Use.Ofuda || aimed == useId) &&
+                    (use != Use.HealMate || MateStillNear(session.PawnOf(useId), .75f));
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (testPressed && (use == Use.Heal || use == Use.HealMate)) on = HeldKind == useKind;   // HealthShots
+#endif
                 if (!on)
                 {
                     use = Use.None;
@@ -154,11 +167,20 @@ namespace HakoOnna.Multiplayer
                 if (kind == ItemKind.Shotgun) return BeginUse(Use.Reload, true, direction);
                 if (kind == ItemKind.Flashlight && Carried(ItemKind.Batteries) > 0 && ChargePercent < 100) return BeginUse(Use.Battery, true, direction);
                 if (kind == ItemKind.Radio && Carried(ItemKind.Batteries) > 0 && RadioPercent < 100) return BeginUse(Use.Battery, true, direction);
+                if (kind == ItemKind.MetalDetector && Carried(ItemKind.Batteries) > 0 && DetectorPercent < 100) return BeginUse(Use.Battery, true, direction);
                 if (kind == ItemKind.Camera) return BeginUse(Use.Film, true, direction);
             }
+            // A bandage or the kit on a teammate: the right button (the user, 2026-12-09: “手持道具鼠标右键就可以对队友使用”).
+            if (mouse != null && mouse.rightButton.wasPressedThisFrame && !Mapping && MatchRules.Heals(kind))
+                return BeginHealMate(direction) || true;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return false;
             switch (kind)
             {
+                case ItemKind.Bandage:
+                case ItemKind.FirstAidKit:
+                    if (health.Value >= MatchRules.MaxHealth) Note(GameText.Get("hud.healthFull"));
+                    else BeginUse(Use.Heal, false, direction);
+                    return true;
                 case ItemKind.Ofuda:
                     // Close to her while she is out, it goes on her; otherwise on the container looked at.
                     if (session.Hunt && session.Hunt.Out &&
@@ -202,7 +224,7 @@ namespace HakoOnna.Multiplayer
         private OilLampVisual LampAt(Vector3 direction)
         {
             if (OilLampVisual.All.Count == 0) return null;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             float reach = config.SearchReach;
             if (SightRay(eye, direction, out var wall, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 reach = wall.distance + .3f;
@@ -226,7 +248,7 @@ namespace HakoOnna.Multiplayer
         // A clear line from this explorer's eyes to a point; the other explorers do not block it.
         private bool ClearTo(Vector3 point)
         {
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             var to = point - eye;
             float far = to.magnitude;
             return far < .05f || !SightRay(eye, to / far, out var hit, far, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
@@ -238,7 +260,14 @@ namespace HakoOnna.Multiplayer
         {
             var rules = session.Rules;
             if (!session.Hunt || rules.Phase == HuntPhase.Hidden || rules.Phase == HuntPhase.Dead) return false;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            return HerWithin(direction, reach, degrees);
+        }
+
+        // The same measure without the rules, which only the server has: an explorer's own screen uses it to offer
+        // the talisman for a held teammate (NetworkPlayer.Rescue.cs) just where the server will take it.
+        private bool HerWithin(Vector3 direction, float reach, float degrees)
+        {
+            var eye = AimEye;
             var feet = HerFeet;
             for (int i = 0; i < 3; i++)
             {
@@ -287,6 +316,12 @@ namespace HakoOnna.Multiplayer
                         }
                         else if (held == ItemKind.Radio && explorer.Has(ItemKind.Batteries) && rules.RadioCharge(PlayerId) < 1)
                             seconds = config.batterySwapSeconds;
+                        else if (held == ItemKind.MetalDetector && explorer.Has(ItemKind.Batteries) && rules.DetectorCharge(PlayerId) < 1)
+                        {
+                            seconds = config.batterySwapSeconds;
+                            // Like the flashlight, the detector is off while its battery is out (2026-12-04).
+                            rules.StopDetector(PlayerId);
+                        }
                         break;
                     case Use.Trap:
                         if (held == ItemKind.Trap && controller.isGrounded) seconds = config.trapSetSeconds;
@@ -294,6 +329,10 @@ namespace HakoOnna.Multiplayer
                     case Use.Film:
                         if (held == ItemKind.Camera && explorer.Has(ItemKind.Film) && rules.Shots == 0) seconds = config.filmLoadSeconds;
                         else if (held == ItemKind.Camera) SayRpc(rules.Shots > 0 ? Said.FilmLeft : Said.NoFilm);
+                        break;
+                    case Use.Heal:
+                    case Use.HealMate:
+                        seconds = HealHold(what, id, held.Value, direction);   // NetworkPlayer.Health.cs
                         break;
                 }
             }
@@ -343,9 +382,10 @@ namespace HakoOnna.Multiplayer
         {
             var rules = session.Rules;
             bool keep = alive && !rules.IsHeld(PlayerId) && searching < 0 && HeldNow == serverUseKind;
+            if (keep && (serverUse == Use.Heal || serverUse == Use.HealMate)) keep = KeepHealing();   // NetworkPlayer.Health.cs
             if (keep && serverUse == Use.Ofuda)
             {
-                var eye = transform.position + Vector3.up * CurrentEyeHeight;
+                var eye = AimEye;
                 var box = session.Containers[serverUseId].GetComponentInChildren<Collider>();
                 keep = box && (box.ClosestPoint(eye) - eye).magnitude <= config.SearchReach + .4f && !session.Containers[serverUseId].IsOpen;
             }
@@ -376,6 +416,7 @@ namespace HakoOnna.Multiplayer
                     break;
                 case Use.Battery:
                     if (serverUseKind == ItemKind.Radio) rules.SwapRadioBattery(PlayerId);
+                    else if (serverUseKind == ItemKind.MetalDetector) rules.SwapDetectorBattery(PlayerId);
                     else rules.SwapBattery(PlayerId);
                     break;
                 case Use.Trap:
@@ -386,6 +427,10 @@ namespace HakoOnna.Multiplayer
                     break;
                 case Use.Film:
                     rules.LoadFilm(PlayerId);
+                    break;
+                case Use.Heal:
+                case Use.HealMate:
+                    FinishHeal(what, id);   // NetworkPlayer.Health.cs
                     break;
             }
             SyncBag();
@@ -435,7 +480,8 @@ namespace HakoOnna.Multiplayer
             if (!rules.SpendOfudaOnHer(PlayerId)) return;
             PlayHands(HandsAct.Use, 1);   // hands: the push, before the bag loses it (1: onto her, no paper on wood)
             SyncBag();
-            session.Hunt.Repel();
+            // A teammate's talisman that frees someone ends her hunt (the user, 2026-12-04; MatchRules.Repel).
+            session.Hunt.Repel(true);
             // Rework 7.14, Daisuke: a teammate saved with a talisman inside the six seconds.
             if (freed >= 0 && freed != PlayerId && Seat == 0) CompletePersonal();
         }
@@ -480,7 +526,7 @@ namespace HakoOnna.Multiplayer
             bool hers = !session.RouteIsVoid(Ending.Kill) && AimsAtHer(direction, reach, gun ? config.shotgunSpread : config.meleeArc);
             if (hers) session.Hunt.Strike(PlayerId, rules.DamageOf(kind));
             // A blade that meets a wall, a post or the furniture instead is heard biting into it (sound only).
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             bool struck = !gun && !hers && SightSphere(eye, .06f, direction, out var wall, reach, Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore) && !wall.collider.GetComponentInParent<NetworkPlayer>();
             SyncItemState();
@@ -514,9 +560,11 @@ namespace HakoOnna.Multiplayer
             bool caught = AimsAtHer(direction, config.photoRange, config.photoAngle);
             SyncItemState();
             FlashRpc();
+            // A picture with her in it ends her hunt (the user, 2026-12-06; MatchRules.EndHuntByPhoto).
+            bool ended = caught && session.Hunt.EndByPhoto();
             // Only her own picture counts for her route.
             if (caught && Seat == Miho && !rules.PersonalRouteDone(PlayerId)) CompletePersonal();
-            else SayRpc(caught ? Said.PhotoCaught : Said.PhotoNothing);
+            else SayRpc(ended ? Said.PhotoEnded : caught ? Said.PhotoCaught : Said.PhotoNothing);
         }
 
         [Rpc(SendTo.Everyone)]
@@ -596,6 +644,7 @@ namespace HakoOnna.Multiplayer
         [Rpc(SendTo.Owner)]
         private void IntelReplyRpc(ItemKind kind, int value, float wait)
         {
+            if (!IsOwner) return;   // a pawn the server keeps for a lost connection (NetworkPlayer.Rejoin.cs)
             ShowIntel(kind, value, wait);   // hands
             if (wait > 0) return;           // no words while it waits: the bag counts the seconds down (the user, 2026-12-03)
             string words;
@@ -616,7 +665,7 @@ namespace HakoOnna.Multiplayer
             if (!ItemActor || !Unit(direction)) return;
             var lamp = OilLampVisual.ById(id);
             if (!lamp || lamp.IsLit) return;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             var wick = lamp.Wick ? lamp.Wick.position : lamp.transform.position;
             if (Vector3.Distance(eye, wick) > config.SearchReach + .8f || !explorer.TryConsume(ItemKind.Matches)) return;
             SyncBag();
@@ -626,6 +675,7 @@ namespace HakoOnna.Multiplayer
         [Rpc(SendTo.Owner)]
         private void SayRpc(Said what)
         {
+            if (!IsOwner) return;   // a pawn the server keeps for a lost connection (NetworkPlayer.Rejoin.cs)
             if (what == Said.PersonalDone) personalDone = true;
             Note(GameText.Get(SaidKeys[(int)what]));
         }
@@ -658,13 +708,21 @@ namespace HakoOnna.Multiplayer
                     OfferRescueRpc(row, Mathf.Min(keys.Length, 8), (float)rules.Items.SelfRescueSeconds);
                 }
             }
+            // She let go and they live (a charm, a teammate's talisman, she was beaten down): the flashlight comes back
+            // on if it was on at the grab (the user, 2026-12-05: in the dark they did not know where to run).
+            if (!heldNow && wasHeldByHer && alive && lampBeforeGrab && !lampOn.Value && explorer.Has(ItemKind.Flashlight) &&
+                rules.LampCharge(PlayerId) > 0)
+                lampOn.Value = true;
+            if (!heldNow) lampBeforeGrab = false;
             wasHeldByHer = heldNow;
             if (serverUse != Use.None) TickUse(alive);
-            // The flashlight burns its battery only while it is on (rework 7.9).
-            if (alive && lampOn.Value && !rules.BurnLamp(PlayerId, Time.fixedDeltaTime)) lampOn.Value = false;
+            // The flashlight burns its battery only while it is on (rework 7.9), so not while a reload has it dark
+            // (NetworkPlayer.Inspection.cs, LampShines).
+            if (alive && lampOn.Value && !Reloading && !rules.BurnLamp(PlayerId, Time.fixedDeltaTime)) lampOn.Value = false;
+            TickDetector(rules, alive);   // NetworkPlayer.Detector.cs
             if (alive) TickPersonal(rules);
             if (++itemTicks % 10 != 0) return;
-            ulong key = alive && HeldNow == ItemKind.MetalDetector ? session.SpotKey(detected.Value) : 0;
+            ulong key = DetectedKey(rules, alive);
             if (detected.Value != key) detected.Value = key;
             SyncItemState();
         }
@@ -682,25 +740,11 @@ namespace HakoOnna.Multiplayer
                 (rules.Tireless(PlayerId) ? 1 << 20 : 0) | (Time.fixedTime < snaredUntil ? 1 << 21 : 0) |
                 (Mathf.Clamp(Mathf.CeilToInt((float)rules.RadioCharge(PlayerId) * 100f), 0, 100) << 22);
             if (itemState.Value != packed) itemState.Value = packed;
+            SyncDetector(rules);   // NetworkPlayer.Detector.cs
             SyncItemWaits(rules);
             float low = config.flashlightLowCharge;
             byte level = low <= 0f || charge >= low ? (byte)255 : (byte)Mathf.Clamp(Mathf.RoundToInt((float)(charge / low) * 254f), 0, 254);
             if (lampLevel.Value != level) lampLevel.Value = level;
-        }
-
-        // Server: does this explorer step in a trap lying there? Crouching past it does not set it off (rework 7.12).
-        internal bool StepsIn(Vector3 trap, float radius)
-        {
-            if (!CanBeGrabbed || IsCrouched || HeldByHer) return false;
-            var from = transform.position - trap;
-            return Mathf.Abs(from.y) < .6f && new Vector2(from.x, from.z).magnitude <= radius + config.PlayerRadius * .5f;
-        }
-
-        internal void Snare()
-        {
-            snaredUntil = Time.fixedTime + config.trapSeconds;
-            SyncItemState();
-            SayRpc(Said.Snared);
         }
 
         // ---------------------------------------------------------------- the personal routes (rework 7.14)
@@ -719,7 +763,9 @@ namespace HakoOnna.Multiplayer
             if (seat == Kenta)
             {
                 // A hunt in which she had him in sight within six metres, and he is alive when it ends.
-                bool hunting = rules.Phase == HuntPhase.Emerging || rules.Phase == HuntPhase.Hunting || rules.Phase == HuntPhase.Holding;
+                // Her way back at the end (Returning, 2026-12-04) is still the hunt: it ends when she is in a container.
+                bool hunting = rules.Phase == HuntPhase.Emerging || rules.Phase == HuntPhase.Hunting || rules.Phase == HuntPhase.Holding ||
+                    rules.Phase == HuntPhase.Returning;
                 if (hunting)
                 {
                     if (!seenInHunt && session.Hunt)
@@ -774,35 +820,44 @@ namespace HakoOnna.Multiplayer
         [Rpc(SendTo.Owner)]
         private void OfferRescueRpc(int row, int count, float seconds)
         {
+            if (!IsOwner) return;   // a pawn the server keeps for a lost connection: no keys are offered to nobody
             rescueRow = new int[Mathf.Clamp(count, 1, 8)];
             for (int i = 0; i < rescueRow.Length; i++) rescueRow[i] = (row >> (2 * i)) & 3;
             rescueNext = 0;
             rescueHeld = false;
+            rescueOpen = false;
             rescueSpan = Mathf.Max(.1f, seconds);
             rescueUntil = Time.unscaledTime + rescueSpan;
         }
 
-        // The keys to press while she holds this explorer. They are read here, once a frame: the pawn's own keys are
-        // not read while she has the view.
+        // The keys to press while she holds this explorer: three in order in a hunt, one at her opened container
+        // (rescueOpen; the user, 2026-12-04; NetworkPlayer.OpenRescue.cs). They are read here, once a frame: the pawn's
+        // own keys are not read while she has the view.
         private void DrawRescue()
         {
             if (rescueRow == null) return;
             float left = rescueUntil - Time.unscaledTime;
             // The row may arrive a moment before this screen hears that she has them: it ends once she lets go.
             rescueHeld |= heldInHunt;
-            if (left <= 0f || (rescueHeld && !heldInHunt))
+            if (left <= 0f || (rescueOpen ? !CaughtAtBox : rescueHeld && !heldInHunt))
             {
                 rescueRow = null;
                 return;
             }
             var keyboard = Keyboard.current;
-            if (Event.current.type == EventType.Repaint && keyboard != null)
+            if (Event.current.type == EventType.Repaint)
             {
-                int pressed = keyboard.qKey.wasPressedThisFrame ? 0 : keyboard.eKey.wasPressedThisFrame ? 1 :
+                int pressed = keyboard == null ? -1 : keyboard.qKey.wasPressedThisFrame ? 0 : keyboard.eKey.wasPressedThisFrame ? 1 :
                     keyboard.rKey.wasPressedThisFrame ? 2 : keyboard.fKey.wasPressedThisFrame ? 3 : -1;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                // The shot tool's press (TestPressRescue).
+                if (testRescuePress >= 0) pressed = testRescuePress;
+                testRescuePress = -1;
+#endif
                 if (pressed >= 0)
                 {
-                    PressRescueRpc(pressed);
+                    if (rescueOpen) PressOpenRescueRpc(pressed);
+                    else PressRescueRpc(pressed);
                     // A wrong key ends the try; the last right one too (the server frees them).
                     if (pressed != rescueRow[rescueNext] || ++rescueNext >= rescueRow.Length)
                     {
@@ -813,12 +868,13 @@ namespace HakoOnna.Multiplayer
             }
             float cell = HudSkin.Px(72), gap = HudSkin.Px(14), wide = rescueRow.Length * cell + (rescueRow.Length - 1) * gap;
             float x = (Screen.width - wide) / 2f, y = Screen.height * .62f;
-            HudSkin.Text(new Rect(0, y - HudSkin.Px(54), Screen.width, HudSkin.Px(40)), GameText.Get("hud.rescueKeys"), 24f, HudSkin.Paper, TextAnchor.MiddleCenter);
+            HudSkin.Text(new Rect(0, y - HudSkin.Px(54), Screen.width, HudSkin.Px(40)), GameText.Get(rescueOpen ? "hud.rescueKey" : "hud.rescueKeys"), 24f, HudSkin.Paper, TextAnchor.MiddleCenter);
             for (int i = 0; i < rescueRow.Length; i++)
             {
-                var rect = new Rect(x + i * (cell + gap), y, cell, cell);
-                HudSkin.Bar(rect, HudSkin.Faded(i == rescueNext ? HudSkin.Red : HudSkin.Ink, i < rescueNext ? .25f : .8f));
-                HudSkin.Text(rect, RescueLetters[rescueRow[i]], 38f, HudSkin.Faded(HudSkin.Paper, i < rescueNext ? .3f : 1f), TextAnchor.MiddleCenter);
+                // Keycaps (HudSkin.Key, 2026-12-05): the next one red, the ones pressed already pushed down and faded.
+                bool pressed = i < rescueNext;
+                var rect = new Rect(x + i * (cell + gap), y + (pressed ? HudSkin.Px(5) : 0f), cell, cell - (pressed ? HudSkin.Px(5) : 0f));
+                HudSkin.Key(rect, RescueLetters[rescueRow[i]], pressed ? .32f : 1f, i == rescueNext);
             }
             HudSkin.Bar(new Rect(x, y + cell + HudSkin.Px(10), wide, HudSkin.Px(4)), HudSkin.Faded(Color.black, .55f));
             HudSkin.Bar(new Rect(x, y + cell + HudSkin.Px(10), wide * Mathf.Clamp01(left / rescueSpan), HudSkin.Px(4)), HudSkin.Red);
@@ -840,8 +896,7 @@ namespace HakoOnna.Multiplayer
                         return GameText.Get(session.FireStage == FireStage.Empty ? "hud.taskBurnRemains" :
                             session.FireStage == FireStage.Remains ? "hud.taskBurnWood" :
                             session.FireStage == FireStage.Wood ? "hud.taskBurnGasoline" : "hud.taskBurnLight");
-                    return GameText.Get(session.Well && !session.Well.AllInstalled ? "hud.taskBurnParts" :
-                        !session.WellKnown ? "hud.taskBurnClue" : "hud.taskBurnSalvage");
+                    return GameText.Get(session.Well && !session.Well.AllInstalled ? "hud.taskBurnParts" : "hud.taskBurnSalvage");
                 default:
                     return GameText.Get("hud.taskKill");
             }
@@ -851,18 +906,38 @@ namespace HakoOnna.Multiplayer
         // drawn by the map once there is one); the task list sits at the left edge in the middle of the height. What the
         // diaries have told goes into the escape route's card (NetworkPlayer.TaskPanel.cs).
         internal static Rect MinimapSpace => new Rect(HudSkin.Px(28), HudSkin.Px(22), HudSkin.Px(MapSettings.Size), HudSkin.Px(MapSettings.Size));   // its size: the map settings
-        private const float TaskLine = 25f, SideLine = 38f;
-        private int sideRow;
+        private const float TaskLine = 25f;
+        // The Side lines, for a screen 1080 high: a line of words, the dark strip's own edge above and below them, the
+        // gap between two strips, the widest a strip gets, the size of the words.
+        private const float SideLine = 26f, SideEdge = 4f, SideGap = 4f, SideWide = 560f, SideSize = 20f;
+        private int sideRow;      // DrawRouteNotes sets it to 0 each time the HUD is drawn
+        private float sideUsed;   // pixels the strips drawn so far take, upwards from just above the bag's row
 
         // The right side (the user, 2026-12-03: “每次手持物品时把物品的使用方法写在屏幕右边而不是任务栏下面”): how to use the
-        // thing in hand and what the things carried say, one line each, set against the right edge and stacked upwards
-        // from just above the bag's row. DrawRouteNotes starts it each time the HUD is drawn.
-        private void Side(string words)
+        // thing in hand and what the things carried say, a dark strip each, set against the right edge and stacked
+        // upwards from just above the bag's row. DrawRouteNotes starts it each time the HUD is drawn.
+        // Since 2026-12-04 every thing in hand explains itself here (NetworkPlayer.ItemHelp.cs), in whole sentences:
+        // words wider than the strip go on as many lines as they need (SideLines), which at 1280×720 is most of them,
+        // and a strip that would cross the teammates' pictures at the right edge sits to their left instead.
+        private void Side(string words, float alpha = 1f)
         {
-            float height = HudSkin.Px(34), width = Mathf.Min(HudSkin.Px(560), HudSkin.Size(words, 20f).x + HudSkin.Px(30));
-            var rect = new Rect(Screen.width - HudSkin.Px(28) - width, Screen.height - HudSkin.Px(170) - HudSkin.Px(SideLine) * sideRow++, width, height);
+            if (sideRow++ == 0) sideUsed = 0f;
+            float pad = HudSkin.Px(12), line = HudSkin.Px(SideLine), edge = HudSkin.Px(SideEdge);
+            var lines = SideLines(words, SideSize, HudSkin.Px(SideWide) - pad * 2f);
+            float width = 0f;
+            foreach (string part in lines) width = Mathf.Max(width, HudSkin.Size(part, SideSize).x);
+            width = Mathf.Min(HudSkin.Px(SideWide), width + pad * 2f + HudSkin.Px(6));
+            float height = lines.Length * line + edge * 2f;
+            var rect = new Rect(Screen.width - HudSkin.Px(28) - width, Screen.height - HudSkin.Px(136) - sideUsed - height, width, height);
+            sideUsed += height + HudSkin.Px(SideGap);
+            // The teammates' pictures and the names under them (NetworkPlayer.Teammates.cs) keep the right edge.
+            float names = HudSkin.Px(CardLabel);
+            foreach (var card in cardsDrawn)
+                if (card.y < rect.yMax && card.yMax + names > rect.y) rect.x = Mathf.Min(rect.x, card.x - HudSkin.Px(14) - width);
             HudSkin.Bar(rect, HudSkin.Faded(HudSkin.Ink, .55f));
-            HudSkin.Text(new Rect(rect.x + HudSkin.Px(12), rect.y, rect.width - HudSkin.Px(24), rect.height), words, 20f, HudSkin.Paper, TextAnchor.MiddleRight);
+            for (int i = 0; i < lines.Length; i++)
+                HudSkin.Text(new Rect(rect.x + pad, rect.y + edge + i * line, rect.width - pad * 2f, line), lines[i], SideSize,
+                    HudSkin.Faded(HudSkin.Paper, alpha), TextAnchor.MiddleRight);
         }
 
         // Rework 7.11 / 7.14: the open routes with the step each is at, then this explorer's own route.
@@ -898,52 +973,23 @@ namespace HakoOnna.Multiplayer
                 HudSkin.Faded(personalDone ? HudSkin.Pale : HudSkin.Paper, .75f), TextAnchor.MiddleLeft);
         }
 
-        // Right (Side): what the things carried say, and how to use the one in hand.
+        // Right (Side), from the bag's row upwards: the keys of the thing in hand, what it is for (the user,
+        // 2026-12-04: “每个道具都会在屏幕右侧显示该道具的用处和使用方法”; the lines are NetworkPlayer.ItemHelp.cs), what
+        // it says about itself just now, and above those what the things carried say.
+        // At a container the right hand is empty (NetworkPlayer.Hands.cs), so nothing in hand is explained there.
         private void DrawItemStatus()
         {
-            void Line(string words) => Side(words);
-            if (ThermoStep >= 0) Line(GameText.Get(ThermoKeys[Mathf.Clamp(ThermoStep, 0, 2)]));
-            if (session.SealedBox >= 0) Line(GameText.Get("hud.sealHolds", Mathf.CeilToInt(session.SealLeft)));
-            if (TonicWorks) Line(GameText.Get("hud.tonicWorks"));
-            if (Caught) Line(GameText.Get("hud.snared"));
-            if (HeldKind < 0) return;
-            switch ((ItemKind)HeldKind)
-            {
-                case ItemKind.Flashlight:
-                    // The charge itself is the battery and percentage on the thing's place in the bag (HudSkin.Charge;
-                    // the user, 2026-12-03: “用图标+文字表示 不要单独一个文字表示放左边”); here only how to change it.
-                    if (ChargePercent < 100 && Carried(ItemKind.Batteries) > 0) Line(GameText.Get("hud.swapBattery"));
-                    break;
-                case ItemKind.Ofuda: Line(GameText.Get("hud.useOfuda")); break;
-                case ItemKind.Tonic: Line(GameText.Get("hud.useTonic")); break;
-                case ItemKind.Trap: Line(GameText.Get("hud.useTrap")); break;
-                case ItemKind.Nata:
-                case ItemKind.Kama:
-                case ItemKind.Bokken: Line(GameText.Get("hud.useBlade")); break;
-                case ItemKind.Shotgun: Line(GameText.Get("hud.useGun", LoadedShells, SpareShells + Carried(ItemKind.ShellBox) * config.shellsPerBox)); break;
-                case ItemKind.DipNeedle:
-                case ItemKind.BloodMirror:
-                case ItemKind.PhotoFrame:
-                case ItemKind.Kokkuri: Line(GameText.Get("hud.useIntel")); break;
-                case ItemKind.Camera: Line(GameText.Get("hud.useCamera", ShotsLeft)); break;
-                case ItemKind.MetalDetector: Line(GameText.Get(detected.Value != 0 ? "hud.detectorOn" : "hud.detectorNone")); break;
-                case ItemKind.Radio:
-                    Line(GameText.Get("hud.useRadio", VoiceChat.KeyName(config.radioKey)));
-                    if (RadioPercent < 100 && Carried(ItemKind.Batteries) > 0) Line(GameText.Get("hud.swapBattery"));
-                    break;
-            }
-        }
-
-        // The metal detector's box key, marked through the walls like the well after its clue (rework 7.6).
-        private void DrawDetected()
-        {
-            if (detected.Value == 0 || !playerCamera ||
-                !NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(detected.Value, out var key) || !key) return;
-            var screen = playerCamera.WorldToScreenPoint(key.transform.position + Vector3.up * .15f);
-            if (screen.z <= 0) return;
-            float w = HudSkin.Px(120), h = HudSkin.Px(34);
-            Corner(new Rect(Mathf.Clamp(screen.x - w / 2, 0, Screen.width - w), Mathf.Clamp(Screen.height - screen.y - h, 0, Screen.height - h), w, h),
-                GameText.Get("hud.keyMark"));
+            int inHand = InHandKind;
+            // One card for the thing in hand (NetworkPlayer.HeldPanel.cs, 2026-12-05), its keys on keycaps.
+            // The charge of the flashlight, the walkie-talkie and the detector is the battery and percentage on the
+            // thing's place in the bag (HudSkin.Charge; the user, 2026-12-03: “用图标+文字表示 不要单独一个文字表示放左边”);
+            // the card's state line is only what has no place there.
+            if (inHand >= 0 && ItemHelp((ItemKind)inHand, out string about, out string keys))
+                DrawHeldPanel((ItemKind)inHand, about, keys, ItemStateLine((ItemKind)inHand));
+            if (ThermoStep >= 0) Side(GameText.Get(ThermoKeys[Mathf.Clamp(ThermoStep, 0, 2)]));
+            if (session.SealedBox >= 0) Side(GameText.Get("hud.sealHolds", Mathf.CeilToInt(session.SealLeft)));
+            if (TonicWorks) Side(GameText.Get("hud.tonicWorks"));
+            if (Caught) Side(GameText.Get("hud.snared"));
         }
 
         // From DrawPlayerHud. True: the line under the crosshair is taken.
@@ -954,9 +1000,10 @@ namespace HakoOnna.Multiplayer
             if (heldInHunt) return true;
             DrawTaskPanel();   // the task panel (NetworkPlayer.TaskPanel.cs, 2026-12-03) in place of DrawTasks
             DrawItemStatus();
-            DrawDetected();
+            DrawMarks();   // NetworkPlayer.Marks.cs: the nearest lamp to light, padlock or locked door (the user, 2026-12-04)
             if (itemNote.Length > 0 && Time.unscaledTime < itemNoteUntil)
                 HudSkin.Note(Screen.height - HudSkin.Px(300), itemNote);
+            if (DrawMateRescue()) return true;   // E saves the teammate she holds (NetworkPlayer.Rescue.cs)
             if (use != Use.None)
             {
                 float progress = useSeconds > 0 ? Mathf.Clamp01((float)(NetworkManager.ServerTime.Time - useStart) / useSeconds) : 0f;

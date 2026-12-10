@@ -415,8 +415,8 @@ namespace HakoOnna.Multiplayer
             HudSkin.Bar(new Rect(0, 0, Screen.width, bar), Color.black);
             HudSkin.Bar(new Rect(0, Screen.height - bar, Screen.width, bar), Color.black);
             if (clock > SkipAfter)
-                HudSkin.Text(new Rect(0, Screen.height - bar, Screen.width - HudSkin.Px(40), bar), GameText.Get("result.skip"), 18f,
-                    HudSkin.Faded(HudSkin.Paper, .55f), TextAnchor.MiddleRight);
+                HudSkin.Keys(new Rect(0, Screen.height - bar, Screen.width - HudSkin.Px(40), bar), GameText.Get("result.skip"), 18f,
+                    HudSkin.Faded(HudSkin.Paper, .62f), TextAnchor.MiddleRight);
         }
 
         private void OnDestroy()

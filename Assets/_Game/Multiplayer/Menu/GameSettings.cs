@@ -18,7 +18,9 @@ namespace HakoOnna.Multiplayer
         internal const float MinFieldOfView = 60f, MaxFieldOfView = 100f, DefaultFieldOfView = 75f;
         // How far the dark end of the picture is lifted or pressed: the gamma of a LiftGammaGain override on top of
         // every other volume (0 = the picture as the art was set up).
-        internal const float MinBrightness = -.5f, MaxBrightness = .5f;
+        // The brightest is the picture as graded (the user, 2026-12-05: “亮度设置的最大亮度改成0”, or the flashlight and
+        // the matches would do next to nothing); only darker settings are left. Saved brighter values read back as 0.
+        internal const float MinBrightness = -.5f, MaxBrightness = 0f;
         // The frame caps offered when vertical sync is off; 0 = none. 60 is what the game always ran at.
         internal static readonly int[] FrameCaps = { 30, 60, 120, 144, 0 };
         internal static readonly FullScreenMode[] WindowModes =

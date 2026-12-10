@@ -24,9 +24,14 @@ namespace HakoOnna.Tests
             Assert.That(body.gameObject.activeSelf, Is.False);
         }
 
-        // Any two containers in one room, or in rooms beside each other on the same floor; up or down the stairs and across
-        // the yard only the crossing pairs the user approved on 2026-12-03 (the storehouse from the hall and the kitchen,
-        // no longer from the bath). Every container still reaches every other one, a transfer at a time.
+        // Any two containers in one room; in a room beside it on the same floor only the container nearest to hers (the
+        // user, 2026-12-04, in place of "any container there": “每次只可以移动到同一房间的容器，或者隔壁房间离你当前容器
+        // 最近的一个容器”); up or down the stairs and across the yard only the crossing pairs, which since 2026-12-05 (the
+        // user, after the second playtest) are the corridor boxes: the kitchen's north-east two and the new boxes of the
+        // ground-floor corridor and the east engawa below, the two ends of each upstairs corridor above, and those four
+        // below plus the hall's shoe cabinet to the storehouse. The four upstairs corridor boxes reach every box of the
+        // rooms nearest to them, and back. Every container still reaches every other one, a transfer at a time.
+        // (More on the rule: HiderTransferRuleTests.)
         [Test]
         public void AllHouseContainersReachEachOtherInLocalSteps()
         {
@@ -35,7 +40,7 @@ namespace HakoOnna.Tests
             {
                 var root = System.Array.Find(house.GetRootGameObjects(), obj => obj.name == "House_Blockout");
                 var boxes = root.GetComponentsInChildren<HakoOnna.Art.ContainerVisual>();
-                Assert.AreEqual(45, boxes.Length);
+                Assert.AreEqual(51, boxes.Length);   // 45 until 2026-12-04, then 47; four more in the corridors on 2026-12-05
                 var graph = root.GetComponentInChildren<HakoOnna.Art.HouseGraph>();
                 CollectionAssert.AreEqual(boxes, graph.containers);
                 int kitchen = graph.RoomIndex("Daidokoro"), store = graph.RoomIndex("Kura"), hall = graph.RoomIndex("Genkan");
@@ -44,18 +49,47 @@ namespace HakoOnna.Tests
                 Assert.IsTrue(graph.TryGetLink(hall, store, out kind), "the storehouse from the hall");
                 Assert.AreEqual(HakoOnna.Art.HouseGraph.LinkKind.Yard, kind);
                 Assert.IsFalse(graph.Adjacent(graph.RoomIndex("Furo"), store), "the bath no longer reaches the storehouse");
+                Assert.IsFalse(graph.Adjacent(kitchen, graph.RoomIndex("Monooki")), "upstairs only by the corridor boxes");
+                Assert.IsFalse(graph.Adjacent(graph.RoomIndex("Oku"), graph.RoomIndex("Kodomo")), "upstairs only by the corridor boxes");
 
                 string Name(int box) => boxes[box].transform.parent.name;
                 int Box(string name) => System.Array.FindIndex(boxes, b => b.transform.parent.name == name);
                 var pairs = new[]
                 {
-                    ("Oku_YofukuTansu_02", "Kodomo_Oshiire_01"), ("Daidokoro_Tsuzura_02", "Monooki_Nagamochi_01"),
+                    ("Daidokoro_Tsuzura_02", "Rouka2F_YofukuTansu_01"), ("Daidokoro_Tsuzura_02", "Rouka2FN_Tsuzura_01"),
+                    ("Daidokoro_Komebitsu_04", "Rouka2F_YofukuTansu_01"), ("Daidokoro_Komebitsu_04", "Rouka2FN_Tsuzura_01"),
+                    ("Rouka_Tansu_01", "Rouka2F_ChaTansu_02"), ("Rouka_Tansu_01", "Rouka2FN_ChaTansu_02"),
+                    ("EngawaE_Komebitsu_01", "Rouka2F_ChaTansu_02"), ("EngawaE_Komebitsu_01", "Rouka2FN_ChaTansu_02"),
                     ("Genkan_GetaBako_02", "Kura_YofukuTansu_03"), ("Daidokoro_Tsuzura_02", "Kura_YofukuTansu_03"),
+                    ("Daidokoro_Komebitsu_04", "Kura_YofukuTansu_03"), ("Rouka_Tansu_01", "Kura_YofukuTansu_03"),
+                    ("EngawaE_Komebitsu_01", "Kura_YofukuTansu_03"),
+                };
+                var hubs = new[]
+                {
+                    ("Rouka2F_YofukuTansu_01", "Monooki"), ("Rouka2F_YofukuTansu_01", "Shinshitsu"),
+                    ("Rouka2F_ChaTansu_02", "Kodomo"), ("Rouka2F_ChaTansu_02", "Washitsu2F"),
+                    ("Rouka2FN_Tsuzura_01", "Monooki"), ("Rouka2FN_ChaTansu_02", "Kodomo"),
                 };
                 bool Pair(int a, int b) => System.Array.Exists(pairs, p =>
                     (p.Item1 == Name(a) && p.Item2 == Name(b)) || (p.Item1 == Name(b) && p.Item2 == Name(a)));
+                bool Hub(int a, int b) => System.Array.Exists(hubs, h =>
+                    (h.Item1 == Name(a) && h.Item2 == graph.rooms[graph.RoomOf(b)].id) ||
+                    (h.Item1 == Name(b) && h.Item2 == graph.rooms[graph.RoomOf(a)].id));
+                // The container of b's room nearest to a in a straight line; of two as near, the first.
+                bool Nearest(int a, int b)
+                {
+                    float metres = (boxes[b].transform.position - boxes[a].transform.position).sqrMagnitude;
+                    for (int i = 0; i < boxes.Length; i++)
+                    {
+                        if (i == b || graph.RoomOf(i) != graph.RoomOf(b)) continue;
+                        float other = (boxes[i].transform.position - boxes[a].transform.position).sqrMagnitude;
+                        if (other < metres || (other == metres && i < b)) return false;
+                    }
+                    return true;
+                }
                 Assert.AreEqual(pairs.Length, graph.crossings.Length);
                 foreach (var (a, b) in pairs) Assert.IsTrue(graph.IsCrossing(Box(a), Box(b)), a + " ↔ " + b);
+                Assert.AreEqual(hubs.Length, graph.hubs.Length);
 
                 var steps = new int[boxes.Length];
                 for (int a = 0; a < boxes.Length; a++)
@@ -64,7 +98,8 @@ namespace HakoOnna.Tests
                     {
                         int ra = graph.RoomOf(a), rb = graph.RoomOf(b);
                         bool linked = graph.TryGetLink(ra, rb, out var link);
-                        bool expected = a != b && (ra == rb || (linked && (link == HakoOnna.Art.HouseGraph.LinkKind.Wall || Pair(a, b))));
+                        bool expected = a != b && (ra == rb || Hub(a, b) ||
+                            (linked && (link == HakoOnna.Art.HouseGraph.LinkKind.Wall ? Nearest(a, b) : Pair(a, b))));
                         Assert.AreEqual(expected, graph.CanTransfer(a, b), Name(a) + " → " + Name(b));
                         if (expected && graph.AreaOf(a) != graph.AreaOf(b))
                             Assert.IsTrue(Pair(a, b), Name(a) + " → " + Name(b) + ": another floor or building outside a crossing pair");
@@ -78,7 +113,7 @@ namespace HakoOnna.Tests
         }
 
         // Her bottom bar (HiderRoutes, 2026-12-03): only the rooms she can go to from where she is, and for each other part
-        // of the house the crossing box to go by.
+        // of the house the crossing box to go by (the corridor boxes since 2026-12-05).
         [Test]
         public void HiderBarListsReachableRoomsAndTheCrossingToGoBy()
         {
@@ -95,29 +130,48 @@ namespace HakoOnna.Tests
                 const int ground = HakoOnna.Art.HouseGraph.GroundFloor, upper = HakoOnna.Art.HouseGraph.UpperFloor,
                     store = HakoOnna.Art.HouseGraph.Storehouse;
 
-                // The back room, not in its stair box: the children's room upstairs is not on the bar; the way up is the wardrobe.
-                int wardrobe = Box("Oku_YofukuTansu_02");
-                int other = System.Array.FindIndex(graph.containers, c =>
-                    c.transform.parent.name.StartsWith("Oku_") && c.transform.parent.name != "Oku_YofukuTansu_02");
+                // The back room: its neighbours on the ground floor, the corridor and the east engawa among them (both hold
+                // a container since 2026-12-05); the way up is the nearer of those two corridor boxes, the engawa's.
+                int other = Box("Oku_Oshiire_01");
                 Assert.GreaterOrEqual(other, 0);
                 graph.ReachableRooms(other, rooms);
-                CollectionAssert.AreEquivalent(new[] { Room("Zashiki"), Room("Nando") }, rooms);
+                CollectionAssert.AreEquivalent(new[] { Room("Zashiki"), Room("Nando"), Room("Rouka"), Room("EngawaE") }, rooms);
                 graph.Transfers(other, steps);
-                Assert.AreEqual(wardrobe, graph.NearestGate(other, upper, steps));
-                // In the wardrobe: upstairs is on the bar, after the rooms on her own floor.
-                graph.ReachableRooms(wardrobe, rooms);
-                Assert.AreEqual(Room("Kodomo"), rooms[rooms.Count - 1]);
-                Assert.AreEqual(3, rooms.Count);
+                int engawaBox = Box("EngawaE_Komebitsu_01");
+                Assert.AreEqual(engawaBox, graph.NearestGate(other, upper, steps));
+                // In the engawa's box: its floor's rooms, then both upstairs corridors, then the storehouse.
+                graph.ReachableRooms(engawaBox, rooms);
+                CollectionAssert.AreEqual(new[]
+                {
+                    Room("Zashiki"), Room("Oku"), Room("Engawa"), Room("Rouka"), Room("Rouka2F"), Room("Rouka2FN"), Room("Kura"),
+                }, rooms);
+                graph.GateLeads(engawaBox, areas);
+                CollectionAssert.AreEqual(new[] { upper, store }, areas);
 
-                // The hall's shoe cabinet by the front door: the storehouse is on the bar; the way up is the back stairs.
+                // The hall's shoe cabinet by the front door: the storehouse is on the bar; the way up is the kitchen's
+                // rice bin (two transfers like the trunk beside it, and nearer).
                 int cabinet = Box("Genkan_GetaBako_02");
                 graph.ReachableRooms(cabinet, rooms);
                 CollectionAssert.Contains(rooms, Room("Kura"));
                 graph.AreasAcross(cabinet, areas);
                 CollectionAssert.AreEqual(new[] { upper, store }, areas);
                 graph.Transfers(cabinet, steps);
-                Assert.AreEqual(Box("Daidokoro_Tsuzura_02"), graph.NearestGate(cabinet, upper, steps));
+                Assert.AreEqual(Box("Daidokoro_Komebitsu_04"), graph.NearestGate(cabinet, upper, steps));
                 Assert.AreEqual(cabinet, graph.NearestGate(cabinet, store, steps), "she is in it already");
+
+                // The west end of the upstairs north corridor: every box of the storeroom, the children's room's nearest,
+                // and the kitchen downstairs.
+                int north = Box("Rouka2FN_Tsuzura_01");
+                graph.ReachableRooms(north, rooms);
+                CollectionAssert.AreEqual(new[] { Room("Monooki"), Room("Kodomo"), Room("Daidokoro") }, rooms);
+                for (int i = 0; i < graph.containers.Length; i++)
+                    if (graph.RoomOf(i) == Room("Monooki"))
+                    {
+                        Assert.IsTrue(graph.CanTransfer(north, i), "the hub → " + graph.containers[i].transform.parent.name);
+                        Assert.IsTrue(graph.CanTransfer(i, north), graph.containers[i].transform.parent.name + " → the hub");
+                    }
+                graph.GateLeads(north, areas);
+                CollectionAssert.AreEqual(new[] { ground }, areas);
 
                 // Deep in the storehouse: no other room on the bar, the way back is its wardrobe, which leads to the hall
                 // and the kitchen.
@@ -130,7 +184,7 @@ namespace HakoOnna.Tests
                 int storeWardrobe = Box("Kura_YofukuTansu_03");
                 Assert.AreEqual(storeWardrobe, graph.NearestGate(chest, ground, steps));
                 graph.ReachableRooms(storeWardrobe, rooms);
-                CollectionAssert.AreEquivalent(new[] { Room("Genkan"), Room("Daidokoro") }, rooms);
+                CollectionAssert.AreEquivalent(new[] { Room("Genkan"), Room("Daidokoro"), Room("Rouka"), Room("EngawaE") }, rooms);
                 // The kitchen's wicker trunk is both the back stairs' box and a way out to the storehouse.
                 graph.GateLeads(Box("Daidokoro_Tsuzura_02"), areas);
                 CollectionAssert.AreEqual(new[] { upper, store }, areas);

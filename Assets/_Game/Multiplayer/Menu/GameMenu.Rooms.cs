@@ -154,11 +154,20 @@ namespace HakoOnna.Multiplayer
                 : info.Full ? "menu.roomFull" : "menu.roomWaiting");
             row.ping.text = room.Ping.ToString(CultureInfo.InvariantCulture) + " ms";
             row.element.style.display = DisplayStyle.Flex;
-            row.element.SetEnabled(sameVersion && !info.Started && !info.Full);
+            // The room of the match this player was in, while it runs: chosen, it takes them back in (to watch, if
+            // they were taken or out of the gate; the user, 2026-12-05: “我希望能直接进入游戏观战”).
+            bool mine = sameVersion && info.Started && session && session.RejoinRoom == room.Number;
+            row.element.SetEnabled(mine || (sameVersion && !info.Started && !info.Full));
         }
 
         private void JoinListed(int room)
         {
+            if (session && session.RejoinRoom == room)
+            {
+                CloseBrowser();
+                Rejoin();
+                return;
+            }
             var name = LobbyRules.CleanName(roomsName.value);
             SavedName = name;
             PlayerPrefs.Save();

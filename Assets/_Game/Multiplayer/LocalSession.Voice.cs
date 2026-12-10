@@ -26,9 +26,29 @@ namespace HakoOnna.Multiplayer
             ListenToTeam();   // the teammate column (LocalSession.Team.cs, rework 7.11)
         }
 
+        // Clients and server: in a room's lobby, before its match. Everyone in it talks to everyone there, her seat too
+        // (the user, 2026-12-04: "在游戏房间大厅就可以开麦说话", all may talk); the match's rules take over at its start.
+        internal bool LobbyVoice => roomMode && lobby != null && !lobby.Started && manager && manager.IsListening;
+
+        // Server: this client is in the lobby, so its voice goes to the lobby and the lobby's comes to it.
+        internal bool LobbyMember(ulong client) => LobbyVoice && lobby.Find(client) != null;
+
+        // The lobby's microphone mark (GameMenu.Lobby.cs): this player is heard talking right now (oneself: is sending).
+        internal bool Speaking(ulong client) =>
+            Voice && (client == LocalId ? Voice.Talking : Voice.Hearing(client, out _) > 0f);
+
+        // Server: an explorer's client whose pawn is gone and who watches (taken by her, or out of the gate; the rules
+        // tell the two apart). Only then do the dead talk to the dead (VoiceChat.Relay).
+        internal bool Spectating(ulong client) => spectators.ContainsKey(client);
+
+        // Server: this client is on the dead's channel now: one of the dead who watch, or her (the user, 2026-12-05:
+        // “现在死者能和郁子对话”; VoiceChat.Relay / SendDead).
+        internal bool WithTheDead(ulong client) => Spectating(client) || hiderClient == client;
+
         // Server: where a client's ears are, and how far a voice may be from them and still be sent. Her ears are in
         // the container she hides in, or on her while she is out, when they reach further (V1.3 10.1). The dead hear
-        // what the teammate they watch hears (Spectator design 4.3). Those who got out of the gate are out of the voice
+        // what the teammate they watch hears (Spectator design 4.3); each other they hear from nowhere, apart from
+        // this (the user, 2026-12-04; VoiceChat.SendDead). Those who got out of the gate are out of the voice
         // altogether: they neither talk nor hear (the user, 2026-12-03: “逃出去的人不能继续通话”), though they still
         // watch. False: this client hears nobody now.
         internal bool VoiceEar(ulong client, out Vector3 ear, out float range)
@@ -64,7 +84,9 @@ namespace HakoOnna.Multiplayer
         }
 
         // Server, as each explorer's pawn comes (NetworkPlayer.InitializeItems): does this seat start with a
-        // walkie-talkie? `Radios` seats drawn from those taken, the same for the whole match.
+        // walkie-talkie? `Radios` seats of those taken, the same for the whole match, drawn first among the explorers
+        // who bring no thing of their own (the user, 2026-12-04: “对讲机固定俩台 优先给没自带道具的”). Not in the quick
+        // test launches, which place nothing.
         internal bool StartsWithRadio(int seat)
         {
             if (LootSeed == 0 || Rules == null) return false;
@@ -76,7 +98,7 @@ namespace HakoOnna.Multiplayer
             {
                 radioSeed = LootSeed;
                 var seats = roomMode && lobby != null
-                    ? lobby.Members.Where(member => !member.IsGhost && member.Seated).Select(member => member.Seat).ToList()
+                    ? lobby.Members.Where(member => member.IsExplorer).Select(member => member.Seat).ToList()
                     : Enumerable.Range(0, 3).ToList();   // the quick launches with -hakoLoot set up three explorers
                 radioSeats = MatchRules.PickRadioSeats(seats, Rules.Items.Radios, new System.Random(LootSeed ^ 0x7AD10));
             }

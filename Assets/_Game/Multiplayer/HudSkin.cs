@@ -10,7 +10,7 @@ namespace HakoOnna.Multiplayer
     // paper white straight on the picture, with a soft shadow; hairlines that taper out at both ends; a key in a thin
     // square; red only for what is chosen or dangerous. Sizes are given for a 1080-high screen and follow its height.
     // Still IMGUI: each OnGUI calls UiText.Begin first, which sets this up.
-    internal static class HudSkin
+    internal static partial class HudSkin
     {
         internal enum Face { Serif, Sans, Mono }
 
@@ -120,10 +120,11 @@ namespace HakoOnna.Multiplayer
             new Texture2D(width, height, TextureFormat.RGBA32, false)
                 { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave, name = "HudSkin" };
 
-        private static void Use(float size, Face face, TextAnchor anchor)
+        // `pixels` above 0: that many pixels of this screen, whatever `size` says (SlotName).
+        private static void Use(float size, Face face, TextAnchor anchor, int pixels = 0)
         {
             text.font = face == Face.Serif && serif ? serif : face == Face.Mono && mono ? mono : GameText.UiFont;
-            text.fontSize = Mathf.Max(10, Mathf.RoundToInt(size * Unit));
+            text.fontSize = pixels > 0 ? pixels : Mathf.Max(10, Mathf.RoundToInt(size * Unit));
             text.alignment = anchor;
         }
 
@@ -136,10 +137,10 @@ namespace HakoOnna.Multiplayer
 
         // Words on the picture, with a shadow under them so they read on a lit wall as well.
         internal static void Text(Rect rect, string words, float size, Color color,
-            TextAnchor anchor = TextAnchor.MiddleCenter, Face face = Face.Serif)
+            TextAnchor anchor = TextAnchor.MiddleCenter, Face face = Face.Serif, int pixels = 0)
         {
             if (string.IsNullOrEmpty(words) || color.a <= .004f) return;
-            Use(size, face, anchor);
+            Use(size, face, anchor, pixels);
             var before = GUI.color;
             float drop = Px(2);
             GUI.color = new Color(0, 0, 0, color.a * .85f);
@@ -194,6 +195,27 @@ namespace HakoOnna.Multiplayer
         // Darkness rising from the rect's bottom edge and gone at its top.
         internal static void Fall(Rect rect, float alpha = .82f) => Draw(fall, rect, Faded(Color.black, alpha));
 
+        // The whole screen's edges in `color`, clear in the middle (wounds, 2026-12-09; later the danger sense).
+        private static Texture2D edges;
+
+        internal static void Edges(Color color)
+        {
+            if (Event.current.type != EventType.Repaint || color.a <= .004f) return;
+            if (!edges)
+            {
+                const int Size = 128;
+                edges = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "HakoHudEdges" };
+                for (int y = 0; y < Size; y++)
+                    for (int x = 0; x < Size; x++)
+                    {
+                        float r = new Vector2(x / (Size - 1f) - .5f, y / (Size - 1f) - .5f).magnitude * 2f;
+                        edges.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, 1.35f, r))));
+                    }
+                edges.Apply(false, true);
+            }
+            Draw(edges, new Rect(0, 0, Screen.width, Screen.height), color);
+        }
+
         private static void Draw(Texture2D texture, Rect rect, Color color)
         {
             if (Event.current.type != EventType.Repaint || color.a <= .004f) return;
@@ -210,6 +232,24 @@ namespace HakoOnna.Multiplayer
             Bar(new Rect(rect.x, rect.yMax - line, rect.width, line), color);
             Bar(new Rect(rect.x, rect.y + line, line, rect.height - line * 2), color);
             Bar(new Rect(rect.xMax - line, rect.y + line, line, rect.height - line * 2), color);
+        }
+
+        // A small padlock, `size` pixels tall, standing on `centre` (her marks on locked containers, 2026-12-05): a
+        // shackle over a body with a keyhole, over a dark edge so it reads on any wall.
+        internal static void Padlock(Vector2 centre, float size, Color color)
+        {
+            float w = size * .72f, bodyHigh = size * .55f, thick = Mathf.Max(Px(1.5f), size * .13f);
+            float shackle = w * .62f, rise = size - bodyHigh;
+            var body = new Rect(centre.x - w / 2, centre.y + size / 2 - bodyHigh, w, bodyHigh);
+            var shade = Faded(Ink, color.a * .8f);
+            float edge = Px(1.5f);
+            Bar(new Rect(body.x - edge, body.y - edge, body.width + edge * 2, body.height + edge * 2), shade);
+            Bar(new Rect(centre.x - shackle / 2 - edge, body.y - rise - edge, shackle + edge * 2, thick + edge * 2), shade);
+            Bar(body, color);
+            Bar(new Rect(centre.x - shackle / 2, body.y - rise, thick, rise), color);
+            Bar(new Rect(centre.x + shackle / 2 - thick, body.y - rise, thick, rise), color);
+            Bar(new Rect(centre.x - shackle / 2, body.y - rise, shackle, thick), color);
+            Bar(new Rect(centre.x - thick * .45f, body.y + bodyHigh * .3f, thick * .9f, bodyHigh * .4f), Faded(Ink, color.a));
         }
 
         // A dark sheet with a hairline along its top and bottom (the safe's dial).
@@ -333,44 +373,41 @@ namespace HakoOnna.Multiplayer
             wheel.Apply(false);
         }
 
-        // What a key does here, under the aim. The table writes these as "E  |  开门": the key goes in a thin square.
-        // With `progress` (0 to 1: a key being held) the hold ring goes round the aim (Hold).
+        // What a key does here, under the aim. The table writes these as "E  |  开门": the key goes on a keycap
+        // (HudSkin.Keys.cs, since 2026-12-05; a thin square before). With `progress` (0 to 1: a key being held) the hold
+        // ring goes round the aim (Hold).
         internal static void Prompt(string words, float progress = -1f)
         {
             if (progress >= 0f) Hold(progress);
             if (string.IsNullOrEmpty(words)) return;
-            string key = null;
-            int cut = words.IndexOf("  |  ", System.StringComparison.Ordinal);
-            if (cut > 0 && cut <= 3)
-            {
-                key = words.Substring(0, cut);
-                words = words.Substring(cut + 5);
-            }
             const float size = 24f;
             float centre = Screen.width / 2f, top = Screen.height / 2f + Px(58), height = Px(42);
-            float cap = key != null ? Px(34) : 0f, gap = key != null ? Px(16) : 0f;
-            float wide = Size(words, size).x, total = cap + gap + wide, left = centre - total / 2;
+            float total = Mathf.Min(KeysWidth(words, size), Screen.width - Px(80)), left = centre - total / 2;
             Wash(new Rect(left, top, total, height));
-            if (key != null)
-            {
-                var square = new Rect(left, top + (height - cap) / 2, cap, cap);
-                Bar(square, Faded(Ink, .5f));
-                Frame(square, Faded(Paper, .8f));
-                Text(square, key, 20f, Paper, TextAnchor.MiddleCenter, Face.Mono);
-            }
-            Text(new Rect(left + cap + gap, top, wide, height), words, size, Paper, TextAnchor.MiddleLeft);
+            Keys(new Rect(left, top, total + Px(2), height), words, size, Paper, TextAnchor.MiddleCenter);
             float line = Mathf.Max(total + Px(120), Px(320));
             Line(centre - line / 2, top + height + Px(6), line, Faded(Paper, .42f));
         }
 
-        // A line of words low in the middle with a hairline under it (what is in the open container).
+        // A line of words low in the middle with a hairline under it (what is in the open container); keys on keycaps.
         internal static void Note(float top, string words, float size = 22f)
         {
-            float wide = Size(words, size).x, centre = Screen.width / 2f, height = Px(40);
+            float wide = Mathf.Min(KeysWidth(words, size), Screen.width - Px(80)), centre = Screen.width / 2f, height = Px(40);
             Wash(new Rect(centre - wide / 2, top, wide, height));
-            Text(new Rect(centre - wide / 2, top, wide, height), words, size, Paper);
+            Keys(new Rect(centre - wide / 2, top, wide + Px(2), height), words, size, Paper, TextAnchor.MiddleCenter);
             float line = Mathf.Max(wide + Px(120), Px(320));
             Line(centre - line / 2, top + height + Px(4), line, Faded(Paper, .42f));
+        }
+
+        // The held thing's card (the user, 2026-12-05, point 34: “手持物品的那个说明做一个高级的底板”): the menus' sheet
+        // of damp paper, a red edge down its left side and hairlines along its top and bottom.
+        internal static void Card(Rect rect, float alpha = 1f)
+        {
+            if (paper) Draw(paper, new Rect(rect.x - Px(44), rect.y - Px(44), rect.width + Px(88), rect.height + Px(88)), new Color(1, 1, 1, alpha));
+            else Bar(rect, Faded(Ink, .86f * alpha));
+            Bar(new Rect(rect.x, rect.y + Px(8), Px(3), rect.height - Px(16)), Faded(Red, .85f * alpha));
+            Line(rect.x + Px(12), rect.y, rect.width - Px(12), Faded(Paper, .4f * alpha));
+            Line(rect.x + Px(12), rect.yMax - Px(1.5f), rect.width - Px(12), Faded(Paper, .22f * alpha));
         }
 
         // A word to click: dimmer until the mouse is on it, then underlined in red. True when clicked.
@@ -427,14 +464,26 @@ namespace HakoOnna.Multiplayer
             if (icon)
             {
                 Draw(icon, SlotPicture(rect), new Color(1, 1, 1, inHand ? 1f : alpha * .85f));
-                TextFit(name, item, 15f, Faded(Paper, alpha));
+                SlotName(name, item, 15f, Faded(Paper, alpha));
             }
             else if (item != null)
-                TextFit(new Rect(rect.x + Px(6), rect.y, rect.width - Px(12), rect.height), item, 17f, Faded(Paper, alpha));
+                SlotName(new Rect(rect.x + Px(6), rect.y, rect.width - Px(12), rect.height), item, 17f, Faded(Paper, alpha));
             Text(new Rect(rect.x + Px(9), rect.y + Px(2), Px(20), Px(22)), number.ToString(), 14f,
                 Faded(Paper, alpha * .6f), TextAnchor.MiddleLeft, Face.Mono);
             if (inHand) Bar(new Rect(rect.x + Px(3), rect.yMax, rect.width - Px(6), Px(2)), Red);
             else Line(rect.x + Px(4), rect.yMax, rect.width - Px(8), Faded(Paper, alpha * .45f));
+        }
+
+        // A thing's name in the bag, with how many lie there ("电池 ×2"): set smaller until it fits its place. Unlike
+        // TextFit it may go under the HUD's smallest size (10 pixels of the screen), down to 7: at 1280×720 a place is
+        // 69 pixels wide, the size asked for is 10 pixels already, and the long English names ran into the next place.
+        private static void SlotName(Rect rect, string words, float size, Color color)
+        {
+            if (string.IsNullOrEmpty(words)) return;
+            int pixels = Mathf.Max(10, Mathf.RoundToInt(size * Unit));
+            float width = Size(words, size).x;
+            if (width > rect.width && width > 0) pixels = Mathf.Max(7, Mathf.FloorToInt(pixels * rect.width / width));
+            Text(rect, words, size, color, TextAnchor.MiddleCenter, Face.Serif, pixels);
         }
 
         // Where a place in the bag shows the thing's picture: a square over the name.

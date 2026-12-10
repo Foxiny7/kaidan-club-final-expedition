@@ -4,13 +4,16 @@ namespace HakoOnna.Rules
 {
     // Her energy and her hunts (rework 7.1; numbers settled 2026-12-02, rework 7.17). Every number is a playtest
     // placeholder that GameConfig carries.
+    // After the first playtest (the user, 2026-12-04): holding someone drains like the rest of the hunt and the grab
+    // has no fixed price; out of energy she is not put back at once but runs back (HuntPhase.Returning); and a
+    // teammate's talisman that frees the one she holds ends the hunt.
     public sealed class HuntSettings
     {
         // The energy itself.
         public double EnergyCap = 100;
         public double HuntThreshold = 60;         // the energy she needs to come out, the first time and every time
-        public double DrainPerSecond = 4;         // while she is out and not holding anyone
-        public double ExecuteCost = 10;           // taken once as she grabs; nothing drains while she holds
+        public double DrainPerSecond = 4;         // while she is out, also while she holds someone (the user, 2026-12-04)
+        public double ExecuteCost = 0;            // taken once as she grabs: nothing any more (the user, 2026-12-04)
         public double ExecuteSeconds = 6;         // from the grab to the execution: the others' time to free them
         public double EmergeSeconds = 1.5;        // climbing out of the container, which costs nothing
         public double CooldownSeconds = 30;       // back in a container: no new hunt for this long
@@ -26,18 +29,36 @@ namespace HakoOnna.Rules
         public double SafeWrongEnergy = 10;       // a wrong code on the safe
         public double ProximityRange = 6;         // an explorer this close to her container
         public double ProximityPerSecond = .3;    // per such explorer
+        // A crouching explorer that close gives her this much of it (the user, 2026-12-05: “蹲下给予范围内郁子的能量减半
+        // 或者没有”; before, crouching changed nothing here). 【建议】 half, not none: none would make crouching beside
+        // her container free.
+        public double ProximityCrouchFactor = .5;
 
         // V1.3 7.3: how a sound reaches her.
         public double HearingRange = 12;
         public double WallFactor = .5;            // another room on the same floor
         public double FloorFactor = .25;          // another floor
 
-        // After a grab that caught nobody, and after a talisman threw her back: she can do nothing for this long.
+        // After a pounce that caught nobody, and after a talisman threw her back: she can do nothing for this long.
         public double WhiffSeconds = .8;
         public double StunSeconds = 1.5;
 
         // The kill route (rework 2.6).
         public double Health = 300;
+
+        // The crowd (the user, 2026-12-05: “郁子的能量获取根据发出声音的人数获取 人聚堆越容易引发猎杀”): a sound an
+        // explorer makes is worth more when others close to them are making sounds too. Counted: the explorers who made
+        // a sound she heard in the last CrowdWindow seconds and stand within CrowdRange metres of this one, this one
+        // included. Their sounds are multiplied by CrowdFactors[count - 1] (the last one for more).
+        public double CrowdRange = 8;
+        public double CrowdWindow = 1;
+        public double[] CrowdFactors = { 1, 1.5, 2, 2.5, 3 };
+
+        public double Crowd(int makers)
+        {
+            if (makers <= 1 || CrowdFactors == null || CrowdFactors.Length == 0) return 1;
+            return CrowdFactors[Math.Min(makers, CrowdFactors.Length) - 1];
+        }
 
         // How much of a sound's energy reaches her from `distance` metres away.
         public double Heard(double amount, double distance, bool sameRoom, bool sameFloor)
@@ -49,8 +70,10 @@ namespace HakoOnna.Rules
     }
 
     // Hidden: in a container. Emerging: climbing out (no drain, cannot grab). Hunting: out and free. Holding: she has
-    // someone and cannot move. Dead: beaten down (the kill route).
-    public enum HuntPhase { Hidden, Emerging, Hunting, Holding, Dead }
+    // someone and cannot move. Dead: beaten down (the kill route). Returning: the hunt is over and she is on her way
+    // back into a container, where everyone can see her (the user, 2026-12-04): the game walks her there and then
+    // calls ReturnTo; nothing drains, she cannot grab, weapons, traps and talismans still reach her.
+    public enum HuntPhase { Hidden, Emerging, Hunting, Holding, Dead, Returning }
 
     public sealed partial class MatchRules
     {
@@ -80,23 +103,30 @@ namespace HakoOnna.Rules
         public int Executions { get; private set; }
         public int LastExecuted { get; private set; } = -1;
 
-        // Out of energy in the open: the game must put her back in a container at once (ReturnTo with force).
-        public bool MustReturn => Phase == HuntPhase.Hunting && energy <= 0 && !FinalHunt;
-
-        // Missed a grab or thrown back by a talisman: she can neither grab nor move yet.
-        public bool Staggered => Phase == HuntPhase.Hunting && now < busyUntil;
+        // Missed a grab or thrown back by a talisman: she can neither grab nor move yet (on her way back: she stands
+        // dazed and then goes on).
+        public bool Staggered => (Phase == HuntPhase.Hunting || Phase == HuntPhase.Returning) && now < busyUntil;
 
         public double CooldownLeft => Phase == HuntPhase.Hidden ? Math.Max(0, cooldownUntil - now) : 0;
 
         public bool CanHunt => hakoOnna != null && Phase == HuntPhase.Hidden && hakoOnna.ContainerId.HasValue &&
             energy >= hunt.HuntThreshold && now >= cooldownUntil && teamWin == Ending.None &&
-            sealBox < 0;   // a talisman on her container keeps her in (MatchRules.Items.cs)
+            sealBox < 0 &&   // a talisman on her container keeps her in (MatchRules.Items.cs)
+            OpenGrabVictim < 0;   // she has someone at her opened container (MatchRules.OpenRescue.cs)
 
         // A sound, a search, someone near: only while she hides (V1.2 2.5: nothing is gained during a hunt).
         public void GainEnergy(double amount)
         {
-            if (hakoOnna == null || Phase != HuntPhase.Hidden || !(amount > 0)) return;
+            if (hakoOnna == null || Phase != HuntPhase.Hidden || !(amount > 0) || GhostAway) return;   // GhostAway: MatchRules.Rejoin.cs
             energy = Math.Min(hunt.EnergyCap, energy + amount);
+        }
+
+        // The safe opened (the user, 2026-12-06: “当保险箱被成功打开时，郁子立刻获得最大值的能量”): her energy is full at
+        // once, whatever she is doing. Out on a hunt, that hunt runs on it from here.
+        public void FillEnergy()
+        {
+            if (hakoOnna == null || Phase == HuntPhase.Dead) return;
+            energy = hunt.EnergyCap;
         }
 
         // She comes out of her container, by her own choice. Whoever is opening it finds it empty.
@@ -110,7 +140,8 @@ namespace HakoOnna.Rules
             return true;
         }
 
-        // She has caught someone. The fixed price is paid here; whatever she has left stays while she holds them.
+        // She has caught someone. The six seconds drain like the rest of the hunt (AdvanceHunt); the fixed price is
+        // nothing by default (HuntSettings.ExecuteCost).
         public bool Grab(int playerId, int explorerId)
         {
             if (Phase != HuntPhase.Hunting || now < busyUntil || !players.TryGetValue(playerId, out var player) ||
@@ -135,13 +166,30 @@ namespace HakoOnna.Rules
 
         // A talisman stuck on her (rework section 3): whoever she holds is free, and she is thrown back and dazed.
         // Returns the explorer freed (-1: she held nobody; the talisman still throws her back).
-        public int Repel()
+        // `rescue`: it was a teammate's talisman (the user, 2026-12-04: “还会直接打断箱女这次猎杀”). If it freed
+        // someone the hunt is over: she goes back with the energy she has left (Returning). Not in the final hunt,
+        // where it only frees; and not for the charm the held one frees themselves with, which calls this without it.
+        public int Repel(bool rescue = false)
         {
-            if (Phase != HuntPhase.Hunting && Phase != HuntPhase.Holding) return -1;
+            if (Phase != HuntPhase.Hunting && Phase != HuntPhase.Holding && Phase != HuntPhase.Returning) return -1;
             int freed = held;
             held = -1;
-            Phase = HuntPhase.Hunting;
+            if (Phase != HuntPhase.Returning) Phase = rescue && freed >= 0 && !FinalHunt ? HuntPhase.Returning : HuntPhase.Hunting;
             busyUntil = now + hunt.StunSeconds;
+            return freed;
+        }
+
+        // Miho's camera (the user, 2026-12-06: “美穗的相机……拍摄到郁子可以直接结束她目前的猎杀”): a picture with her in
+        // it ends the hunt. Whoever she holds is free and she goes back (Returning) with the energy she has left, as
+        // after a teammate's talisman, but not thrown back or dazed. Only once she is all the way out (Hunting,
+        // Holding); not in the final hunt, which runs to the end (MatchRules.FinalHunt.cs).
+        // Returns the explorer freed (-1: she held nobody), or -2: no hunt was ended.
+        public int EndHuntByPhoto()
+        {
+            if (FinalHunt || (Phase != HuntPhase.Hunting && Phase != HuntPhase.Holding)) return -2;
+            int freed = held;
+            held = -1;
+            Phase = HuntPhase.Returning;
             return freed;
         }
 
@@ -160,12 +208,24 @@ namespace HakoOnna.Rules
             return true;
         }
 
-        // Back into a container: by her own choice (what energy is left stays), or put there when it ran out.
+        // By her own choice: the hunt ends here and she goes back (Returning) with what energy is left. Not while she
+        // holds someone, and not in the final hunt (MatchRules.FinalHunt.cs).
+        public bool BeginReturn(int playerId)
+        {
+            if (FinalHunt || Phase != HuntPhase.Hunting || !players.TryGetValue(playerId, out var player) || player != hakoOnna)
+                return false;
+            Phase = HuntPhase.Returning;
+            return true;
+        }
+
+        // Into a container, at the end of her way back (the game calls it once she has climbed in). What energy is
+        // left stays.
         // `force`: the last resort when every container is being handled; whoever is at this one is pushed off it.
         public bool ReturnTo(int playerId, int containerId, bool force = false)
         {
             // No way back during the final hunt (MatchRules.FinalHunt.cs).
-            if (FinalHunt || Phase != HuntPhase.Hunting || !players.TryGetValue(playerId, out var player) || player != hakoOnna ||
+            if (FinalHunt || (Phase != HuntPhase.Hunting && Phase != HuntPhase.Returning) ||
+                !players.TryGetValue(playerId, out var player) || player != hakoOnna ||
                 IsCorpse(containerId) || !containers.TryGetValue(containerId, out var box))   // never the yamabushi
                 return false;
             if (box.SearcherId.HasValue)
@@ -201,6 +261,10 @@ namespace HakoOnna.Rules
                         Phase = HuntPhase.Hunting;
                         break;
                     case HuntPhase.Holding:
+                        // The user, 2026-12-04 (over the rule of 2026-12-02 that nothing drained here): holding drains
+                        // like the rest of the hunt, and at nothing the execution still runs to its end.
+                        double until = Math.Min(now, phaseEndsAt);
+                        if (!FinalHunt && until > from) energy = Math.Max(0, energy - hunt.DrainPerSecond * (until - from));
                         if (now < phaseEndsAt) { from = now; break; }
                         from = Math.Max(from, phaseEndsAt);
                         Execute();
@@ -210,10 +274,14 @@ namespace HakoOnna.Rules
                         from = now;
                         break;
                     default:
+                        // Returning: nothing drains on the way back.
                         from = now;
                         break;
                 }
             }
+            // Out of energy in the open, or as the execution ended: the hunt is over and she goes back (the user,
+            // 2026-12-04: “处决时能量耗尽完成处决再回最近的容器”). Never in the final hunt.
+            if (Phase == HuntPhase.Hunting && energy <= 0 && !FinalHunt) Phase = HuntPhase.Returning;
         }
 
         private void Execute()

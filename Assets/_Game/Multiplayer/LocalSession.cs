@@ -63,6 +63,7 @@ namespace HakoOnna.Multiplayer
             manager.OnServerStopped += OnServerStopped;
             manager.OnClientStopped += OnClientStopped;
             GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", Port, "127.0.0.1");
+            SmallPackets.Use();
             quickLaunch = Argument("-hakoMode") != "";
             if (!Application.isBatchMode) GameMenu.Create(this, quickLaunch);
 
@@ -116,6 +117,7 @@ namespace HakoOnna.Multiplayer
             HandsShots.TryBegin(this);
             ItemShots.TryBegin(this);
             MinimapShots.TryBegin(this);   // -hakoMapShot (rework 7.10)
+            HealthShots.TryBegin(this);    // -hakoHealthShot (health, her claw, healing; 2026-12-09)
 #endif
         }
 
@@ -198,12 +200,17 @@ namespace HakoOnna.Multiplayer
         internal int CharacterFor(ulong clientId) => spawnSlots.TryGetValue(clientId, out int slot) ? slot : 0;
 
         // Server: a taken explorer's pawn is being removed; its client watches the living from now on (SpectatorView).
-        internal void AddSpectator(ulong client) => spectators[client] = null;
+        // (By the player's number in the match, LocalSession.Rejoin.cs; not for one whose connection is lost.)
+        internal void AddSpectator(ulong client)
+        {
+            if (!roomMode || Online(client, out _)) spectators[client] = null;
+        }
 
         // Server: whom a spectator watches. Only clients made spectators here, and only a living explorer.
         internal void Watch(ulong client, NetworkPlayer target)
         {
-            if (spectators.ContainsKey(client) && target && target.IsSpawned && target.OwnerClientId != client)
+            client = MatchOf(client);
+            if (spectators.ContainsKey(client) && target && target.IsSpawned && target.MatchId != client)
                 spectators[client] = target;
         }
 
@@ -212,7 +219,7 @@ namespace HakoOnna.Multiplayer
         {
             var watching = new List<ulong>();
             foreach (var pair in spectators)
-                if (pair.Value && pair.Value == target) watching.Add(pair.Key);
+                if (pair.Value && pair.Value == target) watching.Add(ids.ClientOf(pair.Key));
             return watching;
         }
 
@@ -223,7 +230,7 @@ namespace HakoOnna.Multiplayer
             var watching = new List<ulong>();
             foreach (var pair in spectators)
                 if (pair.Value && pair.Value.IsSpawned && Vector3.Distance(pair.Value.transform.position, point) < range)
-                    watching.Add(pair.Key);
+                    watching.Add(ids.ClientOf(pair.Key));
             return watching;
         }
 
@@ -231,7 +238,8 @@ namespace HakoOnna.Multiplayer
         {
             CanReplayGrab = false;
             bool hiderInside = FindObjectsByType<NetworkHider>(FindObjectsSortMode.None).Any(h => h.IsOwner && h.Current == id);
-            yield return OccupiedOpening.Play(Containers[id], victim, hiderInside);
+            // TakePeek: the container may stand open already, held while the explorer had a key to press (the user, 2026-12-04).
+            yield return OccupiedOpening.Play(Containers[id], victim, hiderInside, victim.TakePeek(Containers[id]));
             CanReplayGrab = id == TestBox;
         }
 
@@ -302,14 +310,25 @@ namespace HakoOnna.Multiplayer
         {
             var pawn = Instantiate(Resources.Load<GameObject>("HakoOnnaPlayer")).GetComponent<NetworkObject>();
             pawn.CheckObjectVisibility = observer => observer == clientId;
+            // A player object is otherwise shown to every player who already has a pawn, whatever the check says
+            // (NetworkSpawnManager.AddPlayerObject). Without observers it is sent to nobody, its owner included, so
+            // the owner is shown it by hand.
+            pawn.SpawnWithObservers = false;
             pawn.SpawnAsPlayerObject(clientId);
+            if (!pawn.IsNetworkVisibleTo(clientId)) pawn.NetworkShow(clientId);
         }
 
         private void OnDisconnected(ulong clientId)
         {
-            spawnSlots.Remove(clientId);
-            spectators.Remove(clientId);
-            if (roomMode) RoomDisconnected(clientId);
+            // A seat held for a lost connection keeps its place, its pawn and its number (LocalSession.Rejoin.cs).
+            if (!TryHoldSeat(clientId))
+            {
+                ulong id = MatchOf(clientId);
+                ReleaseSeat(clientId);
+                spawnSlots.Remove(id);
+                spectators.Remove(id);
+                if (roomMode) RoomDisconnected(id);
+            }
             if (clientId == manager.LocalClientId)
             {
                 var reason = manager.DisconnectReason;
@@ -364,7 +383,7 @@ namespace HakoOnna.Multiplayer
                     GUILayout.Label(GameText.Get("session.hiderHelp"));
                 else if (SpectatorView.Current)
                 {
-                    GUILayout.Label(GameText.Get("session.spectatorHelp"));
+                    GUILayout.Label(GameText.Get("session.spectatorHelp", VoiceChat.KeyName(Config.spectatorViewKey)));
                     if (Cursor.lockState == CursorLockMode.None && GUILayout.Button(GameText.Get("session.captureMouse")))
                     {
                         Cursor.lockState = CursorLockMode.Locked;

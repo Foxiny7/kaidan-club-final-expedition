@@ -1,4 +1,5 @@
 using HakoOnna.Art;
+using HakoOnna.Rules;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
@@ -12,6 +13,8 @@ namespace HakoOnna.Multiplayer
     {
         // Index into ExplorerVisual.Names. Everyone may read it: the five looks are public.
         private readonly NetworkVariable<byte> character = new();
+        // This explorer's own base numbers (ExplorerStats, the user, 2026-12-09), by the seat everyone can read.
+        internal ExplorerStats Stats => ExplorerStats.ForSeat(character.Value);
         // What this client draws of the player. Everyone else: the whole person, standing where the pawn stands.
         // The owner: only the arms, carried by the camera like a first-person view model, so that looking down or
         // leaning into a container keeps them in the same place on screen instead of hanging off an upright body.
@@ -126,7 +129,7 @@ namespace HakoOnna.Multiplayer
         private void InitializeVisual()
         {
             if (IsServer)
-                character.Value = (byte)Mathf.Clamp(session.CharacterFor(OwnerClientId), 0, ExplorerVisual.Names.Length - 1);
+                character.Value = (byte)Mathf.Clamp(session.CharacterFor(MatchId), 0, ExplorerVisual.Names.Length - 1);
             character.OnValueChanged += RebuildVisual;
             BuildVisual();
         }
@@ -142,6 +145,7 @@ namespace HakoOnna.Multiplayer
         private void DestroyVisual()
         {
             UnhookMirror();
+            DropWatchArms();
             if (lampModel) lampModel.SetParent(transform, false);
             if (visual) Destroy(visual.gameObject);
             if (bodyShadow) Destroy(bodyShadow.gameObject);
@@ -237,7 +241,16 @@ namespace HakoOnna.Multiplayer
             // walking and 21 cm running, and the barrel came out through the palm (the user, 2026-12-01). The stride
             // shows as a small bob of the flashlight instead (LampBob).
             visual.Animate(Vector3.zero, false, true, 0f);
-            bodyShadow.Animate(velocity, IsCrouched, grounded, lookUp);
+            // On a client the owner walks on its own screen first (NetworkPlayer.Predict.cs): its shadow crouches and
+            // the hands bob with that, not a round trip later with the server's position.
+            bool crouched = IsCrouched;
+            if (OwnMotion(dt, out var ownVelocity, out var ownCrouched, out var ownGrounded))
+            {
+                velocity = ownVelocity;
+                crouched = ownCrouched;
+                grounded = ownGrounded;
+            }
+            bodyShadow.Animate(velocity, crouched, grounded, lookUp);
             float pace = grounded ? new Vector2(velocity.x, velocity.z).magnitude : 0f;
             lampSway = Mathf.MoveTowards(lampSway, Mathf.Clamp01(pace / config.WalkSpeed), dt * 4f);
             lampStride = Mathf.Repeat(lampStride + (1.6f + .25f * pace) * Mathf.PI * dt, Mathf.PI * 2f);

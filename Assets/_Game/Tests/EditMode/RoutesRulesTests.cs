@@ -69,7 +69,7 @@ namespace HakoOnna.Tests
         }
 
         [Test]
-        public void TheWellNeedsItsThreePartsAndAClueBeforeTheSalvage()
+        public void TheWellNeedsItsThreePartsBeforeTheSalvage()
         {
             Assert.IsNull(rules.InstallWellPart(Explorer));
             explorer.Receive(ItemKind.Rope, 1);
@@ -83,13 +83,7 @@ namespace HakoOnna.Tests
             other.Receive(ItemKind.Pulley, 1);
             Assert.AreEqual(ItemKind.Pulley, rules.InstallWellPart(Other));
             Assert.IsTrue(rules.WellRigged);
-            // Rigged, but nobody has read where the remains are.
-            Assert.IsFalse(rules.CanSalvage(Explorer));
-            Assert.AreEqual(-1, rules.Salvage(Explorer, 1));
-            Assert.IsFalse(rules.ReadWellClue(Other));
-            other.Receive(ItemKind.WellClue, 1);
-            Assert.IsTrue(rules.ReadWellClue(Other));
-            Assert.IsFalse(other.Has(ItemKind.WellClue));
+            // Rigged: no clue is needed any more (2026-12-05).
             Assert.IsTrue(rules.CanSalvage(Explorer));
             Assert.AreEqual(1, rules.Salvage(Explorer, 1));
             Assert.IsTrue(explorer.Has(ItemKind.Remains));
@@ -110,11 +104,13 @@ namespace HakoOnna.Tests
             Assert.IsTrue(rules.FeedFire(Explorer));
             Assert.AreEqual(FireStage.Remains, rules.Fire);
             Assert.IsFalse(rules.FeedFire(Explorer), "no firewood yet");
-            // The woodshed gives one armful at a time, to anyone.
+            // The woodshed gives one armful at a time, to anyone, and two in the whole match (2026-12-05).
             Assert.GreaterOrEqual(rules.TakeFirewood(Other, 1), 0);
             Assert.AreEqual(-1, rules.TakeFirewood(Other, 1));
             Assert.IsTrue(rules.FeedFire(Other));
-            Assert.GreaterOrEqual(rules.TakeFirewood(Other, 1), 0, "the shed never runs out");
+            Assert.GreaterOrEqual(rules.TakeFirewood(Other, 1), 0, "the second armful");
+            Assert.IsTrue(rules.WoodshedEmpty);
+            Assert.AreEqual(-1, rules.TakeFirewood(Explorer, 3), "the shed has given its two");
             Assert.IsTrue(rules.FeedFire(Explorer));
             Assert.AreEqual(ItemKind.Matches, rules.FireNeeds);
             rules.AdvanceTo(100);

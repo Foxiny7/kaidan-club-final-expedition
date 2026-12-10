@@ -97,13 +97,14 @@ namespace HakoOnna.Tests
             double before = rules.Energy;
             Wait(20);
             Assert.AreEqual(before, rules.Energy, "nothing drains");
-            Assert.AreEqual(HuntPhase.Hunting, rules.Phase);
-            Assert.IsFalse(rules.MustReturn, "out of energy, and still she stays out");
+            Assert.AreEqual(HuntPhase.Hunting, rules.Phase, "out of energy, and still she stays out");
+            Assert.IsFalse(rules.BeginReturn(Ghost));
             Assert.IsFalse(rules.ReturnTo(Ghost, Spare));
             Assert.IsFalse(rules.ReturnTo(Ghost, Spare, true));
             Assert.IsTrue(rules.Grab(Ghost, Other));
             Assert.AreEqual(before, rules.Energy, "a grab costs nothing");
             Wait(rules.Hunt.ExecuteSeconds);
+            Assert.AreEqual(before, rules.Energy, "nor does holding");
             Assert.AreEqual(Fate.Taken, rules.FateOf(Other));
             Assert.AreEqual(HuntPhase.Hunting, rules.Phase, "and she goes on");
         }
@@ -148,9 +149,48 @@ namespace HakoOnna.Tests
             Feed();
             Wait(rules.Hunt.EmergeSeconds);
             Assert.IsTrue(rules.Grab(Ghost, Other));
-            Assert.AreEqual(Other, rules.Repel());
+            // A teammate's talisman ends an ordinary hunt (2026-12-04); this one it only frees from.
+            Assert.AreEqual(Other, rules.Repel(true));
             Assert.AreEqual(HuntPhase.Hunting, rules.Phase);
             Assert.AreEqual(Fate.Alive, rules.FateOf(Other));
+        }
+
+        // Miho's camera ends an ordinary hunt (2026-12-06); not this one, and the one she holds stays held.
+        [Test]
+        public void APictureOfHerEndsNothing()
+        {
+            Feed();
+            Wait(rules.Hunt.EmergeSeconds);
+            Assert.IsTrue(rules.Grab(Ghost, Other));
+            Assert.AreEqual(-2, rules.EndHuntByPhoto());
+            Assert.AreEqual(HuntPhase.Holding, rules.Phase);
+            Assert.AreEqual(Other, rules.Held);
+        }
+
+        [Test]
+        public void LitWhileSheIsOnHerWayBackSheTurnsRoundAndHuntsOn()
+        {
+            HuntOnHerOwn();
+            Assert.IsTrue(rules.BeginReturn(Ghost));
+            Assert.AreEqual(HuntPhase.Returning, rules.Phase);
+            Feed();
+            Assert.AreEqual(HuntPhase.Hunting, rules.Phase);
+            Assert.IsFalse(rules.ReturnTo(Ghost, Spare), "no way back any more");
+            Assert.IsTrue(rules.Grab(Ghost, Other));
+        }
+
+        [Test]
+        public void AHoldThatOutlastsHerEnergyDoesNotSendHerBackOnceTheFireIsLit()
+        {
+            HuntOnHerOwn();
+            Wait(24);   // 4 left
+            Assert.IsTrue(rules.Grab(Ghost, Other));
+            Wait(2);
+            Assert.AreEqual(0, rules.Energy, 1e-6);
+            Feed();
+            Wait(rules.Hunt.ExecuteSeconds);
+            Assert.AreEqual(Fate.Taken, rules.FateOf(Other));
+            Assert.AreEqual(HuntPhase.Hunting, rules.Phase);
         }
 
         [Test]

@@ -10,6 +10,9 @@ namespace HakoOnna.Multiplayer
     // Presentation only: every client poses its own copies from what the server shows here. Rules never read it.
     //   The thing in hand: the server copies the selected place into handsShown (NetworkPlayer.Items.cs, TickItems);
     //     everyone holds it on their copy. The flashlight stays the lamp model it always was (Inspection.cs).
+    //   At a container the right hand is empty (the user, 2026-12-04: “开箱时右手保持空手”): while its explorer works a
+    //     container's padlock, searches it or has it open, the thing is put away on every screen and comes back when
+    //     they are done. The place selected in the bag does not change, and the flashlight in the left hand stays.
     //   Using it: one event to everyone (HandsActRpc), or SwungRpc for a blade and the shotgun, which already goes to all.
     //   The weapons' sounds ride on the same events (NetworkPlayer.WeaponSounds.cs).
     //   The owner has two copies: the first-person arms (ExplorerHands.View = the camera's node) and the upright body
@@ -20,8 +23,10 @@ namespace HakoOnna.Multiplayer
         internal enum HandsAct : byte { Use, Reload, Raise, Empty }
 
         // Server-written, read by everyone. Bits 0–7: the kind in hand + 1 (0: nothing, the flashlight, or put away);
-        // 8–9: bags worn; 10: the remains bundle on the back; 11: put away (she holds them, or they are gone).
+        // 8–9: bags worn; 10: the remains bundle on the back; 11: put away (she holds them, or they are gone);
+        // 12: both hands are on the shotgun's reload, so the flashlight is dark (Inspection.cs, LampShines).
         private readonly NetworkVariable<ushort> handsShown = new();
+        private const int HandsBothBusy = 1 << 12;
 
         // The dip needle, the blood mirror and her photo frame are held up this long after a use (rework 7.6, 7.8:
         // 3 seconds is a placeholder).
@@ -59,6 +64,14 @@ namespace HakoOnna.Multiplayer
 
         private static string HandsId(int kind) => kind < 0 ? null : GroundItem.Model((ItemKind)kind);
 
+        // Server: this explorer is at a container (its padlock, the search, or it stands open): the right hand is empty.
+        private bool HandsAtBox => searching >= 0 || serverHold == Hold.Box;
+        // Owner: the same as this screen knows it, a moment before the server says so. A lock only counts once the
+        // server has taken the hold (a lock without its key only rattles).
+        private bool OwnHandsAtBox => requested >= 0 || (hold == Hold.Box && holdSeconds > 0f);
+        // Owner: the kind in the right hand (-1: nothing, also at a container).
+        private int InHandKind => OwnHandsAtBox ? -1 : HeldKind;
+
         // ---------------------------------------------------------------- server
 
         // TickItems, every fixed update.
@@ -66,9 +79,9 @@ namespace HakoOnna.Multiplayer
         {
             bool away = !alive || HeldByHer;
             int kind = heldItem.Value;
-            int shown = away || kind < 0 || kind == (int)ItemKind.Flashlight ? 0 : Mathf.Clamp(kind + 1, 0, 255);
+            int shown = away || HandsAtBox || kind < 0 || kind == (int)ItemKind.Flashlight ? 0 : Mathf.Clamp(kind + 1, 0, 255);
             int value = shown | Mathf.Clamp(explorer.Bags, 0, 3) << 8 | (explorer.Has(ItemKind.Remains) ? 1 << 10 : 0) |
-                (away ? 1 << 11 : 0);
+                (away ? 1 << 11 : 0) | (!away && Reloading ? HandsBothBusy : 0);
             if (handsShown.Value != value) handsShown.Value = (ushort)value;
         }
 
@@ -79,7 +92,7 @@ namespace HakoOnna.Multiplayer
         // the shotgun reloaded. The battery and the film have no hand action (the art's 5.2).
         private void PlayHandsFor(Use what)
         {
-            if (what == Use.Ofuda || what == Use.Tonic) PlayHands(HandsAct.Use);
+            if (what == Use.Ofuda || what == Use.Tonic || what == Use.Heal || what == Use.HealMate) PlayHands(HandsAct.Use);   // healing: 【占位】 until its own
             else if (what == Use.Reload) PlayHands(HandsAct.Reload, ReloadShells());
         }
 
@@ -109,6 +122,7 @@ namespace HakoOnna.Multiplayer
                 case HandsAct.Reload:
                     hands.Reload(arg);
                     if (shadowHands) shadowHands.Reload(arg);
+                    if (watchHands) watchHands.Reload(arg);   // seen through these eyes (NetworkPlayer.WatchHands.cs)
                     WeaponReloaded(arg);
                     break;
                 case HandsAct.Raise:
@@ -131,6 +145,7 @@ namespace HakoOnna.Multiplayer
             if (handsKind == (int)ItemKind.Shotgun) SetHandsRaised(true, GunUpSeconds);
             hands.Use();
             if (shadowHands) shadowHands.Use();
+            if (watchHands) watchHands.Use();
             keepUntil = Time.time + SpentLinger;
             WeaponUsed(handsKind);
         }
@@ -156,7 +171,7 @@ namespace HakoOnna.Multiplayer
             if (handsFor != visual) BuildHands();
             int state = handsShown.Value;
             bool away = (state & 1 << 11) != 0 || taken || dragIn != null || grabFace;
-            int kind = away ? -1 : (state & 255) - 1;
+            int kind = away || (IsOwner && OwnHandsAtBox) ? -1 : (state & 255) - 1;
             if (away)
             {
                 // Her grab and the drag-in take the whole skeleton: nothing in the hands, at once.

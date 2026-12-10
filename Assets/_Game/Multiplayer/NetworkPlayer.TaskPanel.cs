@@ -19,7 +19,8 @@ namespace HakoOnna.Multiplayer
     //   struck and its segment wiped full; the step after it pops; the menus' own sounds (UiSound). Too tall for the
     //   screen, the done steps fold into one line, then the later ones, then each card keeps its current step alone,
     //   and last the whole panel is set smaller (down to PanelLeast). A step's words too long for one line take two.
-    // - What the diaries have told sits in the escape card under its safe step (IntelLines). How to use the thing in hand
+    // - What the diaries have told sits in the escape card under its safe step, and her health in the kill card
+    //   (IntelLines, 2026-12-04). How to use the thing in hand
     //   is on the right (NetworkPlayer.Items.cs, Side).
     public sealed partial class NetworkPlayer
     {
@@ -30,7 +31,8 @@ namespace HakoOnna.Multiplayer
             new[] { "hud.taskSealFirst", "hud.taskSealSecond" },
             new[]
             {
-                "hud.taskBurnParts", "hud.taskBurnClue", "hud.taskBurnSalvage", "hud.taskBurnRemains", "hud.taskBurnWood",
+                // The well clue's step is gone (2026-12-05).
+                "hud.taskBurnParts", "hud.taskBurnSalvage", "hud.taskBurnRemains", "hud.taskBurnWood",
                 "hud.taskBurnGasoline", "hud.taskBurnLight", "hud.taskBurnWait",
             },
             new[] { "hud.taskKill" },
@@ -38,7 +40,7 @@ namespace HakoOnna.Multiplayer
         private static readonly string[] TaskRouteKeys = { "hud.routeEscape", "hud.routeSeal", "hud.routeBurn", "hud.routeKill" };
         // The step whose end brings the thing the next one takes (the gate key; the remains): the rest of the route
         // shows only once it is done (the user, 2026-12-03). -1: the whole route shows from the start.
-        private static readonly int[] TaskRevealAfter = { 1, -1, 2, -1 };
+        private static readonly int[] TaskRevealAfter = { 1, -1, 1, -1 };
 
         // Each route's own colour (the user, 2026-12-03: “每一条线路的颜色也做不一样”), on the panel and on the maps'
         // ways: 逃出 moonlight blue, 封印 the talismans' gold, 火化 ember orange, 讨伐 blood red (7.11 【建议】). Given
@@ -144,10 +146,19 @@ namespace HakoOnna.Multiplayer
 
         // What the diaries have told (rework 7.16: the digits ruled out, the place of the largest one), under the escape
         // route's safe step while it is the current one (the user, 2026-12-03: “把这个情报放在对应路线的任务栏里面”).
+        // The kill route's card carries her health the same way, under its one step (the user, 2026-12-04:
+        // “在讨伐路线增加郁子的当前血量”): what the weapons have left her of what she began with, as the hunt's
+        // snapshot last told this screen (HuntView.Health; the server writes it, every explorer may know it).
         // Into escapeIntel; how many lines.
         private int IntelLines(int i, int step)
         {
             escapeIntel.Clear();
+            if (i == 3 && step == 0 && session.Hunt)
+            {
+                escapeIntel.Add(GameText.Get("hud.herHealth", Mathf.CeilToInt(Mathf.Max(0f, session.Hunt.Health)),
+                    Mathf.CeilToInt(session.Hunt.HealthMax)));
+                return 1;
+            }
             if (i != 0 || step != 0) return 0;
             var digits = session.RuledOutDigits;
             if (digits.Length > 0) escapeIntel.Add(GameText.Get("hud.ruledOut", string.Join("  ", digits)));
@@ -201,13 +212,12 @@ namespace HakoOnna.Multiplayer
                 case Ending.Burn:
                     bool raised = session.RemainsRaised;
                     if (raised || (session.Well && session.Well.AllInstalled)) done |= 1;
-                    if (raised || session.WellKnown) done |= 2;
-                    if (raised) done |= 4;
+                    if (raised) done |= 2;
                     var stage = session.FireStage;
-                    if (stage >= FireStage.Remains) done |= 8;
-                    if (stage >= FireStage.Wood) done |= 16;
-                    if (stage >= FireStage.Gasoline) done |= 32;
-                    if (stage >= FireStage.Burning) done |= 64;
+                    if (stage >= FireStage.Remains) done |= 4;
+                    if (stage >= FireStage.Wood) done |= 8;
+                    if (stage >= FireStage.Gasoline) done |= 16;
+                    if (stage >= FireStage.Burning) done |= 32;
                     break;
             }
             return done;
@@ -260,11 +270,10 @@ namespace HakoOnna.Multiplayer
                             if (!well.IsInstalled(HakoOnna.Art.WellPart.Rope)) stepNeeds.Add(ItemKind.Rope);
                             if (!well.IsInstalled(HakoOnna.Art.WellPart.Bucket)) stepNeeds.Add(ItemKind.Bucket);
                             break;
-                        case 1: stepNeeds.Add(ItemKind.WellClue); break;
-                        case 3: stepNeeds.Add(ItemKind.Remains); break;
-                        case 4: stepNeeds.Add(ItemKind.Firewood); break;
-                        case 5: stepNeeds.Add(ItemKind.Gasoline); break;
-                        case 6: stepNeeds.Add(ItemKind.Matches); break;
+                        case 2: stepNeeds.Add(ItemKind.Remains); break;
+                        case 3: stepNeeds.Add(ItemKind.Firewood); break;
+                        case 4: stepNeeds.Add(ItemKind.Gasoline); break;
+                        case 5: stepNeeds.Add(ItemKind.Matches); break;
                     }
                     break;
                 case Ending.Kill:

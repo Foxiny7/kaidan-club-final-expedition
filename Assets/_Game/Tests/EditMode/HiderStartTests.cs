@@ -8,8 +8,8 @@ using UnityEngine.SceneManagement;
 
 namespace HakoOnna.Tests
 {
-    // Her start (the user, 2026-11-26, UI proposal 8.4): always a room upstairs, and over many matches every room
-    // upstairs that has containers.
+    // Her start (the user, 2026-11-26, UI proposal 8.4; 2026-12-05: or the storeroom, the inner room, the guest room):
+    // always one of those rooms, and over many matches every one of them that has containers.
     public sealed class HiderStartTests
     {
         private Scene house;
@@ -27,22 +27,24 @@ namespace HakoOnna.Tests
         public void CloseHouse() => EditorSceneManager.ClosePreviewScene(house);
 
         [Test]
-        public void StartsUpstairsInEveryRoomThere()
+        public void StartsInEveryStartRoom()
         {
-            var upstairs = new HashSet<int>(Enumerable.Range(0, graph.containers.Length)
-                .Select(box => graph.RoomOf(box)).Where(room => room >= 0 && graph.rooms[room].floor == HiderStarts.Upstairs));
-            Assert.That(upstairs.Count, Is.GreaterThan(0), "no room upstairs has a container");
+            var rooms = new HashSet<int>(Enumerable.Range(0, graph.containers.Length)
+                .Select(box => graph.RoomOf(box)).Where(room => room >= 0 && HiderStarts.IsStartRoom(graph.rooms[room])));
+            Assert.That(rooms.Count, Is.GreaterThan(0), "no start room has a container");
+            foreach (var id in HiderStarts.AlsoDownstairs)
+                Assert.That(rooms.Contains(graph.RoomIndex(id)), id + " has no container");
             var random = new System.Random(1126);
             var seen = new HashSet<int>();
-            for (int i = 0; i < 400; i++)
+            for (int i = 0; i < 600; i++)
             {
                 int box = HiderStarts.Pick(graph, _ => true, random.Next);
                 int room = graph.RoomOf(box);
                 Assert.That(room, Is.GreaterThanOrEqualTo(0), graph.containers[box].name);
-                Assert.AreEqual(HiderStarts.Upstairs, graph.rooms[room].floor, graph.rooms[room].id);
+                Assert.IsTrue(HiderStarts.IsStartRoom(graph.rooms[room]), graph.rooms[room].id);
                 seen.Add(room);
             }
-            CollectionAssert.AreEquivalent(upstairs, seen);
+            CollectionAssert.AreEquivalent(rooms, seen);
         }
 
         [Test]
@@ -55,20 +57,20 @@ namespace HakoOnna.Tests
         }
 
         [Test]
-        public void WithNowhereUpstairsAnywhereElse()
+        public void WithNoStartRoomAnywhereElse()
         {
             var random = new System.Random(3);
             for (int i = 0; i < 50; i++)
             {
-                int box = HiderStarts.Pick(graph, b => !Upstairs(b), random.Next);
-                Assert.IsFalse(Upstairs(box), graph.containers[box].name);
+                int box = HiderStarts.Pick(graph, b => !InStartRoom(b), random.Next);
+                Assert.IsFalse(InStartRoom(box), graph.containers[box].name);
             }
         }
 
-        private bool Upstairs(int box)
+        private bool InStartRoom(int box)
         {
             int room = graph.RoomOf(box);
-            return room >= 0 && graph.rooms[room].floor == HiderStarts.Upstairs;
+            return room >= 0 && HiderStarts.IsStartRoom(graph.rooms[room]);
         }
     }
 }

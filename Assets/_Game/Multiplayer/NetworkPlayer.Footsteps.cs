@@ -38,7 +38,7 @@ namespace HakoOnna.Multiplayer
                 normalStepRange = footsteps.maxDistance;
             }
             footsteps.pitch = left ? .96f : 1.04f;
-            footsteps.volume = step == Gait.Run ? .30f : .14f * (step == Gait.Crouch ? config.crouchStepVolume : 1);
+            footsteps.volume = (step == Gait.Run ? .30f : .14f * (step == Gait.Crouch ? config.crouchStepVolume : 1)) * (float)Stats.Steps;
             footsteps.maxDistance = normalStepRange * (step == Gait.Crouch ? config.crouchStepRange : 1);
             footsteps.clip = session.Foley.Step(surface, left);
             footsteps.Play();

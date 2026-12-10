@@ -14,7 +14,9 @@ namespace HakoOnna.EditorTools
     //   HakoOnna.EditorTools.RoomServerBuild.BuildCheck    a development build in Builds/RoomCheck, to try rooms on this
     //                                                      PC (GameMenu.RoomShots.cs)
     //   HakoOnna.EditorTools.RoomServerBuild.BuildRelease  a release in Builds/Release/<version>, with
-    //       KaidanClub_<version>.zip        for the players: unzip anywhere and run KaidanClub.exe
+    //       KaidanClub_<version>.zip        for the players: unzip anywhere and run KaidanClub.exe; it updates itself
+    //                                       at launch from then on (GameUpdater, ReleaseUpdate)
+    //       update/manifest.json            what Deploy~/Ship-Release.ps1 publishes, with Builds/Release/_chunks
     //       KaidanClubServer_<version>.zip  for the server: the same game, and the scripts in Assets/_Game/Server~
     //                                       that install it and keep its rooms running (说明.txt there says what to do)
     // Only the release has the English name (the user, 2026-12-04, UI proposal 11.13): the development builds, the
@@ -38,16 +40,34 @@ namespace HakoOnna.EditorTools
             var version = plain + "-" + DateTime.Now.ToString("yyMMdd.HHmm", CultureInfo.InvariantCulture);
             var folder = Path.Combine(ReleaseFolder, version);
             var game = Path.Combine(folder, ReleaseName);
+            // The update notes' [next] block becomes this release's (UpdateNotes); back as it was if the build fails.
+            var notesBefore = File.ReadAllText(NotesPath, Encoding.UTF8);
+            var notes = UpdateNotes.Stamp(notesBefore, version, DateTime.Now);
+            if (notes != null) WriteNotes(notes);
+            else
+            {
+                notes = notesBefore;
+                Debug.LogWarning("[Hako Server] " + NotesPath + " has no [next] block: this release brings no update notes of its own.");
+            }
+            bool built = false;
             try
             {
                 // Only for this build: the project keeps its plain version.
                 PlayerSettings.bundleVersion = version;
-                Build(Path.Combine(game, ReleaseName + ".exe"), BuildOptions.CompressWithLz4HC);
+                // Uncompressed: the house's assets in files of their own (no single data.unity3d), so an update only
+                // brings the chunks that changed (ReleaseUpdate). The zips compress them for the first download.
+                Build(Path.Combine(game, ReleaseName + ".exe"), BuildOptions.None);
+                built = true;
             }
             finally
             {
                 PlayerSettings.bundleVersion = plain;
+                if (!built && !ReferenceEquals(notes, notesBefore)) WriteNotes(notesBefore);
             }
+            // KaidanUpdater.exe, the chunks and update_manifest.json (the update at launch, GameUpdater).
+            ReleaseUpdate.Prepare(game, ReleaseName + ".exe", version, folder);
+            // The notes for the download server (Deploy~ puts them beside latest.json), with a BOM for any reader.
+            File.WriteAllText(Path.Combine(folder, "update", UpdateNotes.FileName), notes, new UTF8Encoding(true));
 
             var players = Path.Combine(folder, ReleaseName + "_" + version + ".zip");
             using (var zip = NewZip(players))
@@ -66,11 +86,20 @@ namespace HakoOnna.EditorTools
                       "), " + Path.GetFullPath(server) + " (" + Megabytes(server) + ")");
         }
 
+        private const string NotesPath = "Assets/_Game/Localization/Resources/" + UpdateNotes.Resource + ".txt";
+
+        private static void WriteNotes(string text)
+        {
+            File.WriteAllText(NotesPath, text, new UTF8Encoding(false));
+            AssetDatabase.ImportAsset(NotesPath, ImportAssetOptions.ForceUpdate);
+        }
+
         private static void Build(string path, BuildOptions options)
         {
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { PhaseOneSetup.ScenePath, LocalSession.HouseScene },
+                // The studio logo first (servers and test launches go straight past it, StudioLogo).
+                scenes = StudioLogoSetup.WithLogo(PhaseOneSetup.ScenePath, LocalSession.HouseScene),
                 locationPathName = path,
                 target = BuildTarget.StandaloneWindows64,
                 options = options,

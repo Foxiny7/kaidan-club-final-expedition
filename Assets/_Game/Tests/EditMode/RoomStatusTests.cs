@@ -67,7 +67,7 @@ namespace HakoOnna.Tests
         [Test]
         public void ALongNameOrVersionIsCutToFit()
         {
-            var room = Room(6, new string('龍', 40));
+            var room = Room(LobbyRules.Capacity, new string('龍', 40));
             room.Version = new string('9', 200);
             var packet = RoomStatus.Reply(1, room);
             Assert.LessOrEqual(packet.Length, RoomStatus.PacketSize);
@@ -94,7 +94,8 @@ namespace HakoOnna.Tests
             held.Claimed = true;
             Assert.IsFalse(held.Free, "held for someone opening it");
             Assert.IsFalse(Room(0, started: true).Free);
-            Assert.IsFalse(Room(5).Full);
+            Assert.IsFalse(Room(6).Full, "a full match leaves room for the two watchers");
+            Assert.IsFalse(Room(LobbyRules.Capacity - 1).Full);
             Assert.IsTrue(Room(LobbyRules.Capacity).Full);
         }
 

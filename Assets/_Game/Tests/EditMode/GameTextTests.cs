@@ -163,12 +163,17 @@ namespace HakoOnna.Tests
                 heard = 0;
                 Assert.AreEqual("手电筒", UiText.Item(ItemKind.Flashlight));
                 Assert.AreEqual("大辅", UiText.Explorer(0));
+                // The player's name goes with the character's (the user, 2026-12-04: “游戏内带上游戏ID”); none, none.
+                Assert.AreEqual("大辅（阿狐）", UiText.Explorer(0, "阿狐"));
+                Assert.AreEqual("大辅", UiText.Explorer(0, ""));
+                Assert.AreEqual("大辅", UiText.Explorer(0, null));
                 Assert.AreEqual("搜索中 45%", GameText.Get("hud.searching", 45));
                 Assert.AreEqual("恢复中 2.5 秒", GameText.Get("hider.recovering", 2.46));
                 GameText.Use(GameLanguage.English);
                 Assert.AreEqual(1, heard);
                 Assert.AreEqual("Flashlight", UiText.Item(ItemKind.Flashlight));
                 Assert.AreEqual("Naoki", UiText.Explorer(4));
+                Assert.AreEqual("Naoki (Fox)", UiText.Explorer(4, " Fox "));
                 Assert.AreEqual("Recovering 2.5s", GameText.Get("hider.recovering", 2.46));
                 Assert.AreEqual("Locked  15s", GameText.Get("safe.locked", 14.7));
                 Assert.AreEqual("Gate", UiText.Landmark("表門"));

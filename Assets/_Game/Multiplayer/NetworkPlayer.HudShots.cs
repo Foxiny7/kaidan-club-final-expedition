@@ -98,6 +98,8 @@ namespace HakoOnna.Multiplayer
                 yield return Shot(folder, found ? "e2_prompt" : "e2_no_prompt");
                 yield return UnlockShot(folder, player, .35f);
                 yield return UnlockShot(folder, player, .8f);
+                // Three wrong codes on the sheet beside the dial (2026-12-04, NetworkPlayer.Safe.cs).
+                player.ShotSafeTries(1234, 9051, 3380);
                 player.ShotSafe(true, "47");
                 yield return Shot(folder, "e3_safe");
                 player.ShotSafe(false);

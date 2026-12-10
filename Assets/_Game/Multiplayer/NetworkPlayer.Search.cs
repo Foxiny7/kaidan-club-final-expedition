@@ -30,7 +30,8 @@ namespace HakoOnna.Multiplayer
         private float duration;
         private string feedback = "";   // a GameText key ("" = nothing to say)
         private bool Observing => requested >= 0 && openBox.Value == requested;
-        private int PlayerId => checked((int)OwnerClientId);
+        // The player's number in the match (NetworkPlayer.Rejoin.cs): the rules know this explorer by it.
+        private int PlayerId => checked((int)MatchId);
 
         private void InitializeSearch()
         {
@@ -39,7 +40,8 @@ namespace HakoOnna.Multiplayer
             if (IsServer)
             {
                 explorer = session.Rules.AddExplorer(PlayerId);
-                session.Enrol(OwnerClientId, session.CharacterFor(OwnerClientId));
+                explorer.Stats = ExplorerStats.ForSeat(session.CharacterFor(MatchId));
+                session.Enrol(MatchId, session.CharacterFor(MatchId));
                 SyncBag();
             }
             openBox.OnValueChanged += ShowOpenBox;
@@ -70,9 +72,57 @@ namespace HakoOnna.Multiplayer
         private int LookTarget(Vector3 direction, out int door)
             => LookTarget(direction, out door, out _);
 
+        // Near enough the aim will do for an item on the ground (the user, 2026-12-05: “所有地面的物品包括钥匙的拾取判定范围
+        // 增大 指针在物品附近就可以”): the line of sight passes within GroundAimSlack of its middle, it is within reach and
+        // nothing solid stands between the eye and it (GroundNearAim). Only when nothing else is aimed at
+        // (UpdateSearchInput); the server allows GroundAimLate more for the aim having moved on the way. 【建议】
+        private const float GroundAimSlack = .35f, GroundAimLate = .15f;
+
+        // The item on the ground nearest the line of sight, within GroundAimSlack of it (null: none).
+        private GroundItem GroundNearAim(Ray ray)
+        {
+            GroundItem best = null;
+            float bestOff = GroundAimSlack;
+            foreach (var item in GroundItem.All)
+            {
+                if (!item || !item.IsSpawned) continue;
+                float off = GroundAimOffset(ray, item, GroundAimSlack);
+                if (off >= bestOff) continue;
+                best = item;
+                bestOff = off;
+            }
+            return best;
+        }
+
+        // How far the line of sight passes from the item's middle; infinity when that is `slack` or more, or the item is
+        // behind, out of reach or out of view.
+        private float GroundAimOffset(Ray ray, GroundItem item, float slack)
+        {
+            var to = item.Middle - ray.origin;
+            float along = Vector3.Dot(to, ray.direction), distance = to.magnitude;
+            if (along <= 0f || distance > config.SearchReach + slack || distance < .01f) return float.PositiveInfinity;
+            float off = (to - ray.direction * along).magnitude;
+            if (off >= slack) return float.PositiveInfinity;
+            // In plain view: nothing solid before its middle (it lies on a floor or a table: a little short of it counts).
+            if (SightRay(ray.origin, to / distance, out var wall, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                wall.distance < distance - .12f)
+                return float.PositiveInfinity;
+            return off;
+        }
+
+        // Server, TakeGroundRpc: may this player take this item, aimed at as they say?
+        private bool AimsAtGround(Vector3 direction, ulong id, out GroundItem ground)
+        {
+            LookTarget(direction, out _, out ground);
+            if (ground && ground.IsSpawned && ground.NetworkObjectId == id) return true;
+            ground = NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(id, out var spawned) &&
+                     spawned.TryGetComponent<GroundItem>(out var wanted) ? wanted : null;
+            return ground && GroundAimOffset(new Ray(AimEye, direction), ground, GroundAimSlack + GroundAimLate) < float.PositiveInfinity;
+        }
+
         private int LookTarget(Vector3 direction, out int door, out GroundItem ground)
         {
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;   // the owner's camera on its own screen (NetworkPlayer.Predict.cs)
             var ray = new Ray(eye, direction);
             SightRay(ray.origin, ray.direction, out var hit, config.SearchReach,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -105,6 +155,10 @@ namespace HakoOnna.Multiplayer
             AimRemains(focused && requested < 0 && !aimedGround && aimedDoor < 0 && aimed < 0 && !aimedSafe && !aimedGate, direction);
             AimCorpse(focused && requested < 0 && !aimedGround && aimedDoor < 0 && aimed < 0 && !aimedSafe && !aimedGate,
                 direction);   // the yamabushi (NetworkPlayer.Corpse.cs)
+            // Nothing else in the aim: an item on the ground near it (GroundNearAim).
+            if (focused && requested < 0 && !aimedGround && aimedDoor < 0 && aimed < 0 && !aimedSafe && !aimedGate && !aimedWell &&
+                !aimedFire && !aimedShed && !aimedCorpse && !readingCorpse)
+                aimedGround = GroundNearAim(new Ray(AimEye, direction));
             // A lock is being worked (NetworkPlayer.Locks.cs): nothing else until E comes up.
             UpdateHold(keyboard, focused);
             if (hold != Hold.None) return;
@@ -226,6 +280,8 @@ namespace HakoOnna.Multiplayer
                 else ShowOccupiedOpening();
                 return;
             }
+            // Her container came open on them and their key is awaited (NetworkPlayer.OpenRescue.cs): nothing else.
+            if (serverCaught && TickOpenRescue()) return;
             if (approaching)
             {
                 var offset = standPoint.position - transform.position;
@@ -251,7 +307,7 @@ namespace HakoOnna.Multiplayer
                 session.Rules.StartSearchClock(PlayerId, searching);
                 workBox.Value = searching;   // others see them work at it (NetworkPlayer.Explorer.cs)
                 SearchReplyRpc(searching, NetworkManager.ServerTime.Time,
-                    (float)config.ToRulesSettings().SearchSeconds);
+                    (float)session.Rules.SearchSecondsOf(PlayerId));
             }
             // The collider stays in place while the visual opens.
             var collider = SearchCollider(searching);
@@ -271,10 +327,13 @@ namespace HakoOnna.Multiplayer
                 else ShowOccupiedOpening();
                 return;
             }
+            // The search has just ended on her and they carry what gives them a key to press: not taken yet, and the
+            // container is not theirs to look into (the user, 2026-12-04).
+            if (TickOpenRescue()) return;
             if (openBox.Value < 0 && session.Rules.SearchProgress(searching) >= 1)
             {
                 openBox.Value = searching;
-                session.Hear(transform.position, session.Rules.Hunt.ContainerEnergy + session.Rules.Hunt.SearchEnergy);
+                session.Hear(transform.position, session.Rules.Hunt.ContainerEnergy + session.Rules.Hunt.SearchEnergy, this);
                 UpdateItems();
             }
         }
@@ -290,6 +349,9 @@ namespace HakoOnna.Multiplayer
             UpdateItems();
         }
 
+        // Server: she takes this explorer at the container they opened on her. The rules have taken them already
+        // (MatchRules.TakeExplorer): at once, or after the key they had to press was wrong or late (the user,
+        // 2026-12-04; NetworkPlayer.OpenRescue.cs). From here on it is certain that she has them.
         private void ShowOccupiedOpening()
         {
             int id = searching;
@@ -298,20 +360,20 @@ namespace HakoOnna.Multiplayer
             SyncBag();
             heldItem.Value = -1;
             lampOn.Value = false;
-            foreach (var peer in NetworkManager.ConnectedClientsList)
-            {
-                if (!peer.PlayerObject) continue;
-                bool watches = peer.ClientId == OwnerClientId ||
-                    (peer.PlayerObject.TryGetComponent<NetworkHider>(out var hider) ? hider.Current == id :
-                    Vector3.Distance(peer.PlayerObject.transform.position, session.Containers[id].transform.position) < 12);
-                if (watches) GrabRpc(id, RpcTarget.Single(peer.ClientId, RpcTargetUse.Temp));
-            }
-            // The dead see it the way the explorer they watch does: from within the same 12 m (SpectatorView).
-            foreach (ulong spectator in session.SpectatorsNear(session.Containers[id].transform.position, 12))
-                GrabRpc(id, RpcTarget.Single(spectator, RpcTargetUse.Temp));
+            // Their own screen, hers if she is in it, every explorer within 12 m and the dead who watch one of those
+            // (GrabWatchers), and whoever saw the container come open while the key was awaited.
+            var watchers = GrabWatchers(id);
+            foreach (ulong shown in TakePeekers())
+                if (!watchers.Contains(shown)) watchers.Add(shown);
+            foreach (ulong client in watchers) GrabRpc(id, RpcTarget.Single(client, RpcTargetUse.Temp));
+            // Every other screen, however far: both shown through the walls and the caught one named (the user,
+            // 2026-12-04; HuntView.Caught.cs). It goes where the grab's presentation starts.
+            if (session.Hunt) session.Hunt.ToldOpened(MatchId, id);
             RemoveWhenTaken();
         }
 
+        // Every watching screen: she has this explorer, and the 2.4 s of the grab begin here (OccupiedOpening.Play).
+        // Never sent for a grab that the key prevented: the wait before it is FoundHerRpc, its happy end SlamRpc.
         [Rpc(SendTo.SpecifiedInParams)]
         private void GrabRpc(int id, RpcParams recipients = default)
         {
@@ -341,8 +403,12 @@ namespace HakoOnna.Multiplayer
         {
             if (searching < 0)
                 return;
+            // She has them at her opened container and their key is awaited: there is no letting go, whoever asks
+            // (NetworkPlayer.OpenRescue.cs). The rules refuse it too (MatchRules.EndSearch).
+            if (session.Rules.OpenGrabPending(PlayerId))
+                return;
             session.Rules.EndSearch(PlayerId, searching);
-            if (openBox.Value >= 0) session.Hear(transform.position, session.Rules.Hunt.ContainerEnergy);
+            if (openBox.Value >= 0) session.Hear(transform.position, session.Rules.Hunt.ContainerEnergy, this);
             searching = -1;
             approaching = false;
             openBox.Value = -1;
@@ -529,8 +595,10 @@ namespace HakoOnna.Multiplayer
 
         private void DrawPlayerHud()
         {
+            DrawWounds();   // NetworkPlayer.Health.cs
             DrawHotbar();
             DrawStamina();
+            DrawHealth();
             DrawMinimap();   // NetworkPlayer.Minimap.cs
             DrawTeammates();   // NetworkPlayer.Teammates.cs
             if (Observing)
@@ -553,6 +621,7 @@ namespace HakoOnna.Multiplayer
                     CloseInspection();
                 return;
             }
+            if (DrawOpenRescue()) return;   // her container came open on them: only the key (NetworkPlayer.OpenRescue.cs)
             HudSkin.Aim(aimedSafe || aimedGate || aimedWell || aimedFire || aimedShed || aimedGround || aimedDoor >= 0 || aimed >= 0 || aimedCorpse);
             DrawRouteNotes();
             if (DrawItemHud()) return;

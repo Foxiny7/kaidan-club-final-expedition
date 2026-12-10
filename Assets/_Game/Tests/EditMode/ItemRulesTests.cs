@@ -173,9 +173,20 @@ namespace HakoOnna.Tests
             Assert.IsTrue(rules.Grab(Ghost, Other));
             keys = rules.OfferSelfRescue(new Random(4));
             Assert.IsNotNull(keys);
-            Wait(2.3);
-            Assert.AreEqual(-1, rules.PressSelfRescue(Other, keys[0]), "past the two seconds and the grace");
+            // 1.8 s (the user, 2026-12-09: 60 % of the 3 s): 1.5 s is still in time, 2.1 s is past the grace too.
+            Wait(1.5);
+            Assert.AreEqual(0, rules.PressSelfRescue(Other, keys[0]), "inside the 1.8 seconds");
+            Wait(.6);
+            Assert.AreEqual(-1, rules.PressSelfRescue(Other, keys[1]), "past the 1.8 seconds and the grace");
             Assert.IsTrue(other.Has(ItemKind.Ofuda));
+        }
+
+        [Test]
+        public void TheRowIsGivenSixtyPercentOfThreeSeconds()
+        {
+            Assert.AreEqual(1.8, rules.Items.SelfRescueSeconds, 1e-9, "the user, 2026-12-09: 60 % of the 3 s of 2026-12-04");
+            Assert.AreEqual(.9, rules.Items.OpenRescueSeconds, 1e-9, "60 % of the 1.5 s");
+            Assert.AreEqual(3, rules.Items.SelfRescueKeyCount, "still three keys");
         }
 
         [Test]
@@ -212,12 +223,18 @@ namespace HakoOnna.Tests
             Assert.IsFalse(rules.UseIntel(Other, ItemKind.DipNeedle), "the wait goes with the thing");
             Wait(30.01);
             Assert.IsTrue(rules.UseIntel(Other, ItemKind.DipNeedle));
+            // The user, 2026-12-04: a minute each (three before), like the dip needle.
             foreach (var kind in new[] { ItemKind.BloodMirror, ItemKind.PhotoFrame, ItemKind.Kokkuri })
             {
                 Give(explorer, kind);
                 Assert.IsTrue(rules.UseIntel(Explorer, kind));
-                Assert.AreEqual(180, rules.UseLeft(kind), 1e-9, kind.ToString());
+                Assert.AreEqual(60, rules.UseLeft(kind), 1e-9, kind.ToString());
             }
+            Wait(59.99);
+            Assert.IsFalse(rules.UseIntel(Explorer, ItemKind.BloodMirror), "not before the minute is up");
+            Wait(.02);
+            foreach (var kind in new[] { ItemKind.BloodMirror, ItemKind.PhotoFrame, ItemKind.Kokkuri })
+                Assert.IsTrue(rules.UseIntel(Explorer, kind), kind + " again after a minute");
             Give(explorer, ItemKind.Thermometer);
             Assert.IsFalse(rules.UseIntel(Explorer, ItemKind.Thermometer), "the thermometer is only carried");
         }
@@ -243,37 +260,49 @@ namespace HakoOnna.Tests
             BringHerOut();
             Assert.IsTrue(rules.Swing(Explorer, ItemKind.Kama));
             Assert.IsTrue(rules.Damage(Explorer, rules.DamageOf(ItemKind.Kama)));
-            Assert.AreEqual(298, rules.GhostHealth, 1e-9);
+            // The user, 2026-12-04: sickle 20, wooden sword 20, nata 30, a shell 50 (2, 2, 3 and 10 before).
+            Assert.AreEqual(280, rules.GhostHealth, 1e-9);
             Assert.IsFalse(rules.Swing(Other, ItemKind.Kama), "not carried");
-            Assert.AreEqual(3, rules.DamageOf(ItemKind.Nata), 1e-9);
-            Assert.AreEqual(2, rules.DamageOf(ItemKind.Bokken), 1e-9);
-            Assert.AreEqual(10, rules.DamageOf(ItemKind.Shotgun), 1e-9);
+            Assert.AreEqual(20, rules.DamageOf(ItemKind.Kama), 1e-9);
+            Assert.AreEqual(30, rules.DamageOf(ItemKind.Nata), 1e-9);
+            Assert.AreEqual(20, rules.DamageOf(ItemKind.Bokken), 1e-9);
+            Assert.AreEqual(50, rules.DamageOf(ItemKind.Shotgun), 1e-9);
         }
 
+        // The user, 2026-12-04: a box holds two shells (four before), so a box is one filling of the two barrels.
         [Test]
-        public void TheShotgunTakesTwoShellsAndABoxRefillsIt()
+        public void TheShotgunTakesTwoShellsAndABoxIsOneFilling()
         {
+            Assert.AreEqual(2, rules.Items.ShellsPerBox);
             Give(explorer, ItemKind.Shotgun);
             Assert.IsFalse(rules.Swing(Explorer, ItemKind.Shotgun), "it lies unloaded");
             Assert.IsFalse(rules.CanReload(Explorer), "no shells");
-            Give(explorer, ItemKind.ShellBox);
+            Give(explorer, ItemKind.ShellBox, 2);
             Assert.IsTrue(rules.Reload(Explorer));
             Assert.AreEqual(2, rules.Loaded);
-            Assert.AreEqual(2, rules.LooseShells, "a box holds four");
-            Assert.IsFalse(explorer.Has(ItemKind.ShellBox));
+            Assert.AreEqual(0, rules.LooseShells, "a box holds two: none over");
+            Assert.AreEqual(1, explorer.CountOf(ItemKind.ShellBox), "one box opened, the other kept");
             Assert.IsFalse(rules.CanReload(Explorer), "full");
             Assert.IsTrue(rules.Swing(Explorer, ItemKind.Shotgun));
             Assert.IsFalse(rules.Swing(Explorer, ItemKind.Shotgun), "too soon");
+            // One barrel empty: the second box is opened for one shell, the other stays loose with the gun.
+            Assert.IsTrue(rules.Reload(Explorer));
+            Assert.AreEqual(2, rules.Loaded);
+            Assert.AreEqual(1, rules.LooseShells);
+            Assert.IsFalse(explorer.Has(ItemKind.ShellBox));
+            Wait(rules.Items.ShotSeconds + .01);
+            Assert.IsTrue(rules.Swing(Explorer, ItemKind.Shotgun));
             Wait(rules.Items.ShotSeconds + .01);
             Assert.IsTrue(rules.Swing(Explorer, ItemKind.Shotgun));
             Wait(rules.Items.ShotSeconds + .01);
             Assert.IsFalse(rules.Swing(Explorer, ItemKind.Shotgun), "empty");
             Assert.IsTrue(rules.Reload(Explorer));
-            Assert.AreEqual(2, rules.Loaded);
+            Assert.AreEqual(1, rules.Loaded, "the last loose shell");
             Assert.AreEqual(0, rules.LooseShells);
-            Wait(rules.Items.ShotSeconds + .01);
-            Assert.IsTrue(rules.Swing(Explorer, ItemKind.Shotgun));
             Assert.IsTrue(rules.Reload(Explorer) == false, "one barrel empty but no shells left");
+            Assert.IsTrue(rules.Swing(Explorer, ItemKind.Shotgun));
+            Wait(rules.Items.ShotSeconds + .01);
+            Assert.IsFalse(rules.Swing(Explorer, ItemKind.Shotgun), "four shells from two boxes, all fired");
         }
 
         [Test]
@@ -324,20 +353,23 @@ namespace HakoOnna.Tests
             Assert.AreEqual(1, rules.HuntSpeedFactor, 1e-9);
         }
 
+        // The user, 2026-12-04: one picture to a roll (three before).
         [Test]
-        public void TheCameraNeedsFilmAndARollIsThreePictures()
+        public void TheCameraNeedsFilmAndARollIsOnePicture()
         {
             Give(explorer, ItemKind.Camera);
             Assert.IsFalse(rules.TakePicture(Explorer), "empty");
             Assert.IsFalse(rules.LoadFilm(Explorer), "no film");
             Give(explorer, ItemKind.Film);
             Assert.IsTrue(rules.LoadFilm(Explorer));
-            Assert.AreEqual(3, rules.Shots);
+            Assert.AreEqual(1, rules.Shots);
             Give(explorer, ItemKind.Film);
             Assert.IsFalse(rules.LoadFilm(Explorer), "a roll is in it");
-            for (int i = 0; i < 3; i++) Assert.IsTrue(rules.TakePicture(Explorer));
-            Assert.IsFalse(rules.TakePicture(Explorer));
+            Assert.IsTrue(rules.TakePicture(Explorer));
+            Assert.AreEqual(0, rules.Shots);
+            Assert.IsFalse(rules.TakePicture(Explorer), "the roll is used up after one picture");
             Assert.IsTrue(rules.LoadFilm(Explorer));
+            Assert.IsFalse(explorer.Has(ItemKind.Film));
             Assert.IsFalse(rules.TakePicture(Other), "not carried");
         }
 
@@ -357,6 +389,57 @@ namespace HakoOnna.Tests
             rules.PutInContainer(Elsewhere, 0, ItemKind.Ofuda);
             Give(other, ItemKind.Ofuda);
             Assert.AreEqual(2, rules.CountInHouse(ItemKind.Ofuda));
+        }
+
+        // Matches and omamori lie in one place since 2026-12-04: every one on the pile still counts, and each use
+        // takes one off it.
+        [Test]
+        public void AStackOfMatchesIsCountedAndSpentOneByOne()
+        {
+            Give(explorer, ItemKind.Matches, 3);
+            Give(other, ItemKind.Matches);
+            rules.PutInContainer(Elsewhere, 2, ItemKind.Matches);
+            Assert.AreEqual(3, explorer.CountOf(ItemKind.Matches));
+            Assert.AreEqual(5, rules.CountInHouse(ItemKind.Matches), "three on one pile, one in another bag, one in a container");
+
+            // The fire takes one match, not the pile.
+            Give(explorer, ItemKind.Remains);
+            Give(explorer, ItemKind.Firewood);
+            Give(explorer, ItemKind.Gasoline);
+            for (int i = 0; i < 3; i++) Assert.IsTrue(rules.FeedFire(Explorer));
+            Assert.AreEqual(ItemKind.Matches, rules.FireNeeds);
+            Assert.IsTrue(rules.FeedFire(Explorer));
+            Assert.AreEqual(FireStage.Burning, rules.Fire);
+            Assert.AreEqual(2, explorer.CountOf(ItemKind.Matches));
+            Assert.AreEqual(4, rules.CountInHouse(ItemKind.Matches));
+        }
+
+        [Test]
+        public void TheBurnRouteLastsAsLongAsOneMatchOfAStackIsLeft()
+        {
+            ItemKind[] rest = { ItemKind.Pulley, ItemKind.Rope, ItemKind.Bucket, ItemKind.Gasoline };
+            Func<ItemKind, int> onTheFloor = kind => Array.IndexOf(rest, kind) >= 0 ? 1 : 0;
+            Give(explorer, ItemKind.Matches, 2);
+            Assert.IsFalse(rules.RouteVoid(Ending.Burn, onTheFloor));
+            // A lamp lit: one match off the pile (NetworkPlayer.LightLampRpc spends it the same way).
+            Assert.IsTrue(explorer.TryConsume(ItemKind.Matches));
+            Assert.IsFalse(rules.RouteVoid(Ending.Burn, onTheFloor), "one match left on the pile");
+            Assert.IsTrue(explorer.TryConsume(ItemKind.Matches));
+            Assert.IsTrue(rules.RouteVoid(Ending.Burn, onTheFloor), "the last match is gone");
+        }
+
+        [Test]
+        public void AStackOfOmamoriIsCountedWhole()
+        {
+            Give(other, ItemKind.Omamori, 2);
+            Assert.AreEqual(2, other.CountOf(ItemKind.Omamori));
+            Assert.AreEqual(2, other.Count(1), "both in the one place");
+            Assert.AreEqual(2, rules.CountInHouse(ItemKind.Omamori));
+            Assert.IsTrue(rules.AnyoneCarries(ItemKind.Omamori));
+            // Freeing oneself spends one charm (PressSelfRescue: TryConsume); the other is kept for the next grab.
+            Assert.IsTrue(other.TryConsume(ItemKind.Omamori));
+            Assert.IsTrue(other.Has(ItemKind.Omamori));
+            Assert.AreEqual(1, rules.CountInHouse(ItemKind.Omamori));
         }
 
         [Test]
@@ -389,7 +472,7 @@ namespace HakoOnna.Tests
         public void TheBurnRouteIsVoidOnceAPieceIsGone()
         {
             Assert.IsTrue(rules.RouteVoid(Ending.Burn));
-            ItemKind[] needed = { ItemKind.WellClue, ItemKind.Pulley, ItemKind.Rope, ItemKind.Bucket, ItemKind.Gasoline, ItemKind.Matches };
+            ItemKind[] needed = { ItemKind.Pulley, ItemKind.Rope, ItemKind.Bucket, ItemKind.Gasoline, ItemKind.Matches };
             for (int i = 0; i < needed.Length; i++)
             {
                 int missing = i;
@@ -402,6 +485,23 @@ namespace HakoOnna.Tests
             Assert.IsFalse(rules.RouteVoid(Ending.Burn, kind => kind == ItemKind.GardenKey || Array.IndexOf(needed, kind) >= 0 ? 1 : 0, false, true), "a garden key left");
             Assert.IsFalse(rules.RouteVoid(Ending.Escape));
             Assert.IsTrue(rules.RouteVoid(Ending.Escape, null, true));
+        }
+
+        [Test]
+        public void TheBurnRouteIsVoidOnceTheWoodshedIsEmptyAndNoArmfulIsLeft()
+        {
+            ItemKind[] needed = { ItemKind.Pulley, ItemKind.Rope, ItemKind.Bucket, ItemKind.Gasoline, ItemKind.Matches };
+            Func<ItemKind, int> rest = kind => Array.IndexOf(needed, kind) >= 0 ? 1 : 0;
+            Assert.IsFalse(rules.RouteVoid(Ending.Burn, rest), "the shed still has wood");
+            Assert.GreaterOrEqual(rules.TakeFirewood(Explorer, 1), 0);
+            Assert.IsTrue(explorer.TryConsume(ItemKind.Firewood));
+            Assert.GreaterOrEqual(rules.TakeFirewood(Explorer, 1), 0);
+            Assert.IsTrue(rules.WoodshedEmpty);
+            Assert.IsFalse(rules.RouteVoid(Ending.Burn, rest), "the second armful is still carried");
+            Assert.IsFalse(rules.RouteVoid(Ending.Burn, kind => kind == ItemKind.Firewood ? 0 : rest(kind)), "carried counts");
+            Assert.IsTrue(explorer.TryConsume(ItemKind.Firewood));
+            Assert.IsTrue(rules.RouteVoid(Ending.Burn, rest), "both armfuls are gone");
+            Assert.IsFalse(rules.RouteVoid(Ending.Burn, kind => kind == ItemKind.Firewood ? 1 : rest(kind)), "one lies on the floor");
         }
     }
 }

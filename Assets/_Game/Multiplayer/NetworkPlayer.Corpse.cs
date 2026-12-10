@@ -25,7 +25,7 @@ namespace HakoOnna.Multiplayer
         {
             var corpse = session.Corpse;
             if (corpse == null) return false;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             return SightRay(eye, direction, out var hit, config.SearchReach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
                 hit.collider == corpse.Collider;
         }
@@ -70,7 +70,7 @@ namespace HakoOnna.Multiplayer
                 return;
             }
             // 【建议】 As loud as a container opening.
-            session.Hear(body.Focus.position, session.Rules.Hunt.ContainerEnergy);
+            session.Hear(body.Focus.position, session.Rules.Hunt.ContainerEnergy, this);
             var spots = session.SpillSpots(items.Length);
             var ids = new ulong[items.Length];
             for (int i = 0; i < items.Length; i++)
@@ -329,7 +329,7 @@ namespace HakoOnna.Multiplayer
         {
             var corpse = session.Corpse;
             if (corpse == null) return false;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             var direction = (corpse.Collider.bounds.center - eye).normalized;
             if (!AimsAtCorpse(direction)) return false;
             var look = Quaternion.LookRotation(direction).eulerAngles;

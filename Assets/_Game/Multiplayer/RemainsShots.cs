@@ -149,18 +149,8 @@ namespace HakoOnna.Multiplayer
                 yield return Capture("03" + (int)part % 10 + "_well_" + part);
             }
             Check(well.AllInstalled, "the well shows all three parts");
-            Check(!pawn.TestSalvage(aim), "rigged, but no salvage before a well clue is read");
 
-            // ---- the well clue: read it some way off, the well is marked for everyone
-            Face(pawn, session.WellPoint, side, 6f);
-            Check(pawn.TestGive(ItemKind.WellClue), "well clue in the bag");
-            yield return Wait(.2f);
-            pawn.TestRead();
-            yield return Wait(.5f);
-            Check(session.WellKnown && session.WellRevealLeft > 0, "the well is known and marked");
-            yield return Capture("040_well_marked");
-
-            // ---- the salvage: ten seconds
+            // ---- the salvage: ten seconds (no well clue since 2026-12-05)
             aim = Face(pawn, session.WellPoint, side, 1.5f);
             yield return Wait(.5f);
             Check(pawn.TestSalvage(aim), "the salvage starts");
@@ -194,6 +184,7 @@ namespace HakoOnna.Multiplayer
             pawn.TestUse(1, aim);
             yield return Wait(.4f);
             Check(pawn.TestOccupied == carried, "no second armful while carrying one");
+            Check(session.WoodTaken == 1, "the shed has given one armful of its two");
 
             // ---- the incinerator: remains, wood, gasoline, a match, in that order
             var fire = session.Incinerator;

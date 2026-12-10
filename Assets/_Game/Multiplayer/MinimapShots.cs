@@ -11,6 +11,8 @@ namespace HakoOnna.Multiplayer
     // NetworkPlayer.Minimap.cs) and quits: the map's settings page from the main menu, then in the solo test the HUD
     // before the plan is found, and after it the minimap with the ways to the open routes and the sound range (walking,
     // crouching, running; turning with the view and north up; downstairs and upstairs) and the Tab map with the same.
+    // Last, the guide markers (NetworkPlayer.Marks.cs; the user, 2026-12-04): with matches and the three keys in the
+    // bag, the markers on the screen as one stands and looking at the marked lamp, and their points on the Tab map.
     // "[MinimapShots] OK / FAIL" lines go to the log.
     //   HakoOnna.exe -screen-fullscreen 0 -screen-width 1600 -screen-height 900 -hakoMapShot D:\shots
     internal sealed class MinimapShots : MonoBehaviour
@@ -197,8 +199,64 @@ namespace HakoOnna.Multiplayer
             Check(EndsAt(pawn, session.GatePoint) && !EndsAt(pawn, session.Safe.transform.position),
                 "with the gate key, the way goes to the gate");
 
+            yield return Marks(session, pawn);
+
             Debug.Log("[MinimapShots] done, " + (failed == 0 ? "all checks passed" : failed + " checks FAILED") + ", pictures in " + folder);
             Application.Quit();
+        }
+
+        private static readonly string[] MarkNames = { "an unlit lamp", "a padlocked container", "a locked room door", "a locked garden door" };
+
+        // The guide markers. Which rooms and containers a match locks changes from one to the next, so only the lamp's
+        // marker and the garden door's are certain (every lamp starts dark, both garden doors locked); the other two
+        // are reported as they stand.
+        private IEnumerator Marks(LocalSession session, NetworkPlayer pawn)
+        {
+            Check(!pawn.ShotMark(0, out _, out _, out _) && !pawn.ShotMark(1, out _, out _, out _) && !pawn.ShotMark(2, out _, out _, out _) &&
+                !pawn.ShotMark(3, out _, out _, out _), "no guide marker without matches or a key");
+            // A bag first: with the flashlight, the rope and the gate key the four would not all fit.
+            Check(pawn.TestGive(ItemKind.Bag) && pawn.TestGive(ItemKind.Matches) && pawn.TestGive(ItemKind.BoxKey) &&
+                pawn.TestGive(ItemKind.RoomKey) && pawn.TestGive(ItemKind.GardenKey), "a bag, matches and the three keys picked up");
+            pawn.TestLook(10f, 200f);
+            yield return Wait(2.5f);
+            for (int kind = 0; kind < MarkNames.Length; kind++)
+            {
+                bool on = pawn.ShotMark(kind, out int id, out var at, out int metres);
+                Debug.Log("[MinimapShots]      marker for " + MarkNames[kind] + ": " + (on ? "no. " + id + " at " + at.ToString("0.0") + ", " + metres + " m" : "none"));
+            }
+            bool lampMarked = pawn.ShotMark(0, out int lamp, out var wick, out _);
+            bool doorMarked = pawn.ShotMark(3, out int door, out _, out _);
+            Check(lampMarked, "with matches, the nearest unlit lamp is marked");
+            Check(doorMarked, "with a garden key, the nearest locked garden door is marked");
+            yield return Capture("m7_marks");
+            Check(pawn.ShotMarkPlates > 0, pawn.ShotMarkPlates + " markers drawn on the screen");
+            if (lampMarked)
+            {
+                var look = Quaternion.LookRotation(wick - pawn.TestEye).eulerAngles;
+                pawn.TestLook(Mathf.DeltaAngle(0f, look.x), look.y);
+                yield return Capture("m8_marks_lamp_ahead");
+            }
+            pawn.ShotMap(true);
+            yield return Wait(1f);
+            yield return Capture("m9_marks_tab_map");
+            pawn.ShotMap(false);
+            yield return Wait(.5f);
+
+            // Lit, unlocked: the marker goes to the next nearest (or away) in the same moment.
+            if (lampMarked)
+            {
+                session.Tell(LocalSession.HouseEvent.LampLit, lamp);
+                yield return null;
+                yield return null;
+                Check(!pawn.ShotMark(0, out int next, out _, out _) || next != lamp, "the marked lamp lit: its marker moved on at once");
+            }
+            if (doorMarked)
+            {
+                session.Tell(LocalSession.HouseEvent.DoorUnlocked, door);
+                yield return null;
+                yield return null;
+                Check(!pawn.ShotMark(3, out int next, out _, out _) || next != door, "the marked garden door unlocked: its marker moved on at once");
+            }
         }
     }
 }

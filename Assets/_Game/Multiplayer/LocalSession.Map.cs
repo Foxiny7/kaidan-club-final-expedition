@@ -65,16 +65,16 @@ namespace HakoOnna.Multiplayer
                             return true;
                         }
                         // The woodshed takes nothing: while the fire still lacks its wood, an empty-handed explorer may
-                        // fetch an armful (one to a bag).
-                        if (HasShed && FireStage <= FireStage.Remains && !carries(ItemKind.Firewood))
+                        // fetch an armful (one to a bag), as long as the shed has one left (two a match, 2026-12-05).
+                        if (HasShed && !WoodshedEmpty && FireStage <= FireStage.Remains && !carries(ItemKind.Firewood))
                         {
                             place = ShedPoint;
                             return true;
                         }
                         return false;
                     }
-                    // The well: with a part it still lacks in this bag, or, all three on and the clue read, for the salvage.
-                    if (CarriesWellPart(carries) || (Well.AllInstalled && WellKnown))
+                    // The well: with a part it still lacks in this bag, or, all three on, for the salvage.
+                    if (CarriesWellPart(carries) || Well.AllInstalled)
                     {
                         place = WellPoint;
                         return true;

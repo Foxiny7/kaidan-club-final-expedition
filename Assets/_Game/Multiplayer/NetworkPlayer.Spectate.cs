@@ -32,7 +32,7 @@ namespace HakoOnna.Multiplayer
         {
             yield return new WaitForSecondsRealtime(OccupiedOpening.HandOverSeconds);
             if (!this || !IsSpawned) yield break;
-            session.AddSpectator(OwnerClientId);
+            session.AddSpectator(MatchId);
             NetworkObject.Despawn();
         }
 

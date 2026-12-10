@@ -1,0 +1,154 @@
+{
+  "canvas": [
+    1920,
+    1080
+  ],
+  "background": "#0B0B0C",
+  "layers": {
+    "head": {
+      "file": "00_head.png",
+      "sort_order": 0,
+      "bounds_px_topleft": [
+        781,
+        266,
+        1139,
+        638
+      ],
+      "pivot_px_topleft": [
+        960.0,
+        266
+      ],
+      "pivot_normalized_unity": [
+        0.5,
+        0.7537
+      ],
+      "pivot_meaning": "head top point (unfolds downward)"
+    },
+    "ear_left": {
+      "file": "01_ear_left.png",
+      "sort_order": 1,
+      "bounds_px_topleft": [
+        799,
+        216,
+        878,
+        356
+      ],
+      "pivot_px_topleft": [
+        838.5,
+        356
+      ],
+      "pivot_normalized_unity": [
+        0.43672,
+        0.67037
+      ],
+      "pivot_meaning": "ear base (slides in, settles)"
+    },
+    "ear_right": {
+      "file": "02_ear_right.png",
+      "sort_order": 2,
+      "bounds_px_topleft": [
+        1042,
+        216,
+        1121,
+        356
+      ],
+      "pivot_px_topleft": [
+        1081.5,
+        356
+      ],
+      "pivot_normalized_unity": [
+        0.56328,
+        0.67037
+      ],
+      "pivot_meaning": "ear base (slides in, settles)"
+    },
+    "eye_left": {
+      "file": "03_eye_left.png",
+      "sort_order": 3,
+      "bounds_px_topleft": [
+        830,
+        395,
+        932,
+        460
+      ],
+      "pivot_px_topleft": [
+        881.0,
+        427.5
+      ],
+      "pivot_normalized_unity": [
+        0.45885,
+        0.60417
+      ],
+      "pivot_meaning": "visual center"
+    },
+    "eye_right": {
+      "file": "04_eye_right.png",
+      "sort_order": 4,
+      "bounds_px_topleft": [
+        988,
+        395,
+        1090,
+        460
+      ],
+      "pivot_px_topleft": [
+        1039.0,
+        427.5
+      ],
+      "pivot_normalized_unity": [
+        0.54115,
+        0.60417
+      ],
+      "pivot_meaning": "visual center"
+    },
+    "title_name": {
+      "file": "05_title_name.png",
+      "sort_order": 5,
+      "bounds_px_topleft": [
+        719,
+        782,
+        1204,
+        841
+      ],
+      "pivot_px_topleft": [
+        961.5,
+        811.5
+      ],
+      "pivot_normalized_unity": [
+        0.50078,
+        0.24861
+      ],
+      "pivot_meaning": "visual center"
+    },
+    "title_studio": {
+      "file": "06_title_studio.png",
+      "sort_order": 6,
+      "bounds_px_topleft": [
+        847,
+        883,
+        1072,
+        910
+      ],
+      "pivot_px_topleft": [
+        959.5,
+        896.5
+      ],
+      "pivot_normalized_unity": [
+        0.49974,
+        0.16991
+      ],
+      "pivot_meaning": "visual center"
+    }
+  },
+  "motion_px": {
+    "ear_slide_from_offset_left": [
+      -109.8,
+      -82.4
+    ],
+    "ear_slide_from_offset_right": [
+      109.8,
+      -82.4
+    ],
+    "title_name_rise_from": 21.0,
+    "note": "offsets are in canvas px, y-down (screen). In Unity UI (y-up) flip the sign of y: ears start ABOVE their final spot."
+  }
+}

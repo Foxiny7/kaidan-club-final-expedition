@@ -97,7 +97,10 @@ namespace HakoOnna.Multiplayer
         }
 
         // Server: who watches the intro, everyone still in the room (once it has started they all have seats).
-        private HashSet<ulong> Present() => new HashSet<ulong>(lobby.Members.Select(m => m.Id));
+        // Not those whose connection is lost (their seat is held, LocalSession.Rejoin.cs): they cannot ask.
+        // Those whose say counts: everyone connected but the watch seats (the user, 2026-12-05: “观战的玩家不能包含在是否
+        // 跳过动画的选项里面”).
+        private HashSet<ulong> Present() => new HashSet<ulong>(lobby.Members.Where(m => !m.Away && !m.IsWatcher).Select(m => m.Id));
 
         // Server: where the intro stands, to every client (where she starts to her alone) and to this PC's own player.
         private void SendIntro()
@@ -108,7 +111,7 @@ namespace HakoOnna.Multiplayer
             var ghost = lobby.Members.FirstOrDefault(m => m.IsGhost);
             foreach (var client in manager.ConnectedClientsIds)
             {
-                int box = ghost != null && client == ghost.Id ? introBox : -1;
+                int box = ghost != null && MatchOf(client) == ghost.Id ? introBox : -1;
                 if (client == manager.LocalClientId)
                 {
                     ShowIntro(introClock.Start, introClock.End, votes, present.Count, introClock.Skipped, box);
@@ -157,7 +160,7 @@ namespace HakoOnna.Multiplayer
         // The skip key during the intro (GateIntro): this player asks once.
         internal void AskSkipIntro()
         {
-            if (Intro == null || Intro.Asked || !manager.IsListening) return;
+            if (Intro == null || Intro.Asked || !manager.IsListening || Watcher) return;
             Intro.Asked = true;
             if (manager.IsServer)
             {
@@ -173,11 +176,12 @@ namespace HakoOnna.Multiplayer
 
         private void ReceiveIntroSkip(ulong sender, FastBufferReader reader)
         {
-            if (manager.IsServer) VoteSkip(sender);
+            if (manager.IsServer) VoteSkip(MatchOf(sender));
         }
 
         private void VoteSkip(ulong player)
         {
+            if (lobby?.Find(player)?.IsWatcher ?? false) return;   // a watch seat has no say (Present)
             if (introClock != null && lobby != null && introClock.Ask(player, Present(), ServerNow)) SendIntro();
         }
 

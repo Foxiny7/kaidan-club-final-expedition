@@ -11,9 +11,12 @@ namespace HakoOnna.Multiplayer
     // The server keeps who is who (the roster of LocalSession.Ending.cs), where each of the dead lies, and, for each
     // explorer, which of the dead they have found: seen with their own eyes (their screen says so, TeamWatch) or heard of
     // from someone who knew, by meeting them (the user: “一个人看到就他的卡变，但是如果其他人遇到这个变了卡的人，就一起跟着变”).
-    // Each screen is told only what its explorer knows: a teammate dead and not found is still alive there. Out of the
-    // gate, or gone from the game, shows to everyone at once 【建议】. Where the bodies lie goes to every screen: the
-    // blood seeping from under a box is there for anyone to see (TeamWatch draws it).
+    // Until 2026-12-04 each screen was told only what its explorer knew: a teammate dead and not found was still
+    // alive there. Since then (the user, after the first playtest: everyone is told the moment someone is caught,
+    // HuntView.Caught.cs) a teammate taken or executed shows as dead on every screen at once. Who has found whom is
+    // still kept as before (TeamWatch reports it, meeting passes it on): it no longer decides the portrait.
+    // Out of the gate, or gone from the game, shows to everyone at once 【建议】. Where the bodies lie goes to every
+    // screen: the blood seeping from under a box is there for anyone to see (TeamWatch draws it).
     public sealed partial class LocalSession
     {
         private const string TeamMessage = "Hako/Team", SawMessage = "Hako/TeamSaw";
@@ -23,7 +26,9 @@ namespace HakoOnna.Multiplayer
         // it passes on from one to the next; the radio does not count. “Seeing” is TeamWatch's.
         internal float MeetRange => Config.voiceRange;
 
-        internal enum MateState : byte { Alive, Dead, Escaped, Left }
+        // Away (2026-12-04, at the end: the values travel): the connection is lost and the seat is held for them
+        // (LocalSession.Rejoin.cs); they are still alive in the house.
+        internal enum MateState : byte { Alive, Dead, Escaped, Left, Away }
 
         internal sealed class Mate
         {
@@ -35,11 +40,27 @@ namespace HakoOnna.Multiplayer
             public int Box = -1;       // dragged into this container (the blood under it); -1: on the floor at At
             public Vector3 At;
             public float DiedAt;       // Time.unscaledTime on this screen when it happened (the blood seeps out after)
+            public float AwayUntil;    // Away: Time.unscaledTime on this screen when the hold on their seat runs out
+            public int Health = -1;    // the living's health (MatchRules.Health.cs); -1: not told (her screen never is)
         }
 
         // Every screen: the other explorers as this one knows them, by seat.
         private readonly List<Mate> mates = new List<Mate>();
         internal IReadOnlyList<Mate> Mates => mates;
+
+        // Every screen: the name a player typed for the room ("" when none: the solo test, the quick launches, or not
+        // known here). The other explorers' come with the teammate column's rows, from the first of them at the
+        // match's start; the server has everyone's in its roster.
+        internal string PlayerName(ulong client)
+        {
+            foreach (var mate in mates)
+                if (mate.Client == client) return mate.Name ?? "";
+            return manager && manager.IsServer && roster.TryGetValue(client, out var who) ? who.name ?? "" : "";
+        }
+
+        // An explorer as the match names them on screen: the character and, in brackets, the player (the user,
+        // 2026-12-04: “游戏内带上游戏ID”). The format is UiText.Explorer's.
+        internal string ExplorerName(ulong client, int character) => UiText.Explorer(character, PlayerName(client));
 
         // Server.
         private readonly Dictionary<ulong, (int box, Vector3 at, float when)> bodies = new Dictionary<ulong, (int, Vector3, float)>();
@@ -110,7 +131,8 @@ namespace HakoOnna.Multiplayer
                 }
                 else if (Rules.FateOf(id) == Fate.Taken && !bodies.ContainsKey(client) && lastSeen.TryGetValue(client, out var last))
                 {
-                    bool executed = Rules.LastExecuted == id;
+                    // Executed, or dead of their wounds (MatchRules.Health.cs): where they stood.
+                    bool executed = Rules.LastExecuted == id || Rules.DiedOfWounds(id);
                     int box = executed ? -1 : last.box >= 0 ? last.box : Rules.HakoOnnaContainer ?? -1;
                     bodies[client] = (box, last.at, Time.unscaledTime);
                 }
@@ -143,19 +165,30 @@ namespace HakoOnna.Multiplayer
         private void SendTeam(ulong viewer)
         {
             var rows = new List<Mate>();
-            var knows = FoundBy(viewer);
+            ulong self = MatchOf(viewer);   // the roster goes by the players' numbers in the match
+            // Her screen is never told anyone's health (the user, 2026-12-09: 【建议】 she cannot see it).
+            bool hers = hiderClient.HasValue && viewer == hiderClient.Value;
             foreach (var pair in roster)
             {
-                if (pair.Key == viewer) continue;
+                if (pair.Key == self) continue;
                 var fate = Rules.FateOf(checked((int)pair.Key));
                 var row = new Mate
                 {
                     Client = pair.Key,
                     Seat = pair.Value.seat,
                     Name = pair.Value.name ?? "",
+                    // Taken or executed: dead on every screen at once (the user, 2026-12-04), found or not.
                     State = fate == Fate.Escaped ? MateState.Escaped : fate == Fate.Left ? MateState.Left :
-                        fate == Fate.Taken && knows.Contains(pair.Key) ? MateState.Dead : MateState.Alive,
+                        fate == Fate.Taken ? MateState.Dead : MateState.Alive,
                 };
+                // Alive, the connection lost, the seat held: every screen is told, with the time that is left.
+                if (row.State == MateState.Alive && SeatAway(pair.Key, out float awayLeft))
+                {
+                    row.State = MateState.Away;
+                    row.AwayUntil = Time.unscaledTime + awayLeft;
+                }
+                if (!hers && (row.State == MateState.Alive || row.State == MateState.Away))
+                    row.Health = Rules.Health(checked((int)pair.Key));
                 if (bodies.TryGetValue(pair.Key, out var body))
                 {
                     row.HasBody = true;
@@ -169,7 +202,7 @@ namespace HakoOnna.Multiplayer
 
             int hash = 17;
             foreach (var row in rows)
-                hash = ((hash * 31 + (int)row.Client) * 31 + row.Seat) * 31 + ((int)row.State << 2 | (row.HasBody ? 1 : 0)) + row.Box * 7;
+                hash = ((hash * 31 + (int)row.Client) * 31 + row.Seat) * 31 + ((int)row.State << 2 | (row.HasBody ? 1 : 0)) + row.Box * 7 + (row.Health + 1) * 131;
             if (teamSent.TryGetValue(viewer, out int sent) && sent == hash) return;
             teamSent[viewer] = hash;
 
@@ -191,6 +224,8 @@ namespace HakoOnna.Multiplayer
                     writer.WriteValueSafe(row.Box);
                     writer.WriteValueSafe(row.At);
                     writer.WriteValueSafe(row.HasBody ? Time.unscaledTime - row.DiedAt : 0f);
+                    writer.WriteValueSafe(row.State == MateState.Away ? row.AwayUntil - Time.unscaledTime : 0f);
+                    writer.WriteValueSafe((short)row.Health);
                 }
                 manager.CustomMessagingManager.SendNamedMessage(TeamMessage, viewer, writer, NetworkDelivery.ReliableSequenced);
             }
@@ -214,8 +249,12 @@ namespace HakoOnna.Multiplayer
                     reader.ReadValueSafe(out row.Box);
                     reader.ReadValueSafe(out row.At);
                     reader.ReadValueSafe(out float age);
+                    reader.ReadValueSafe(out float awayLeft);
+                    reader.ReadValueSafe(out short health);
+                    row.Health = health;
                     row.State = (MateState)state;
                     row.DiedAt = Time.unscaledTime - age;
+                    row.AwayUntil = Time.unscaledTime + awayLeft;
                     rows.Add(row);
                 }
                 ApplyTeam(rows);
@@ -255,7 +294,7 @@ namespace HakoOnna.Multiplayer
             try
             {
                 reader.ReadValueSafe(out ulong dead);
-                Saw(sender, dead);
+                Saw(MatchOf(sender), dead);
             }
             catch (OverflowException) { }
         }

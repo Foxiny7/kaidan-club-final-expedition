@@ -308,6 +308,17 @@ namespace HakoOnna.Art.EditorTools
             new Place("Kodomo", ContainerKind.Oshiire, 12.205f, 11.6f, 270f),
             new Place("Kodomo", ContainerKind.Tansu, 8.83f, 10.325f, 0f),
             new Place("Kodomo", ContainerKind.Tsuzura, 8.53f, 12.75f, 90f),
+            // 2026-12-04 用户（第一次实际游玩后）：“二楼走廊多塞俩个容器”。两个都放中廊下（一个房间 2–4 个），靠南墙、两处楼梯井的扶手墙对面各一个。
+            // 只能加在表的最后：前面每个容器的款式（A / B）是按顺序抽的，下标也是同步用的。
+            // 已经生成好的场景用补丁加（PlaytestPatch.cs，9k），位置以补丁里的 CorridorBoxes 为准。
+            new Place("Rouka2F", ContainerKind.YofukuTansu, 4.875f, 9.035f, 0f),
+            new Place("Rouka2F", ContainerKind.ChaTansu, 13.6f, 8.935f, 0f),
+            // 2026-12-05 用户（第二次实际游玩后）：二楼北廊下两头各一个、一楼廊下东头一个、東縁側北段一个，上下楼和去土蔵只走走廊的容器。
+            // 已经生成好的场景用补丁加（CorridorHubsPatch.cs，9l），位置以补丁里的 HubBoxes 为准。
+            new Place("Rouka2FN", ContainerKind.Tsuzura, 6.0f, 14.3125f, 180f),
+            new Place("Rouka2FN", ContainerKind.ChaTansu, 12.0f, 14.3275f, 180f),
+            new Place("Rouka", ContainerKind.Tansu, 16.75f, 9.7625f, 180f),
+            new Place("EngawaE", ContainerKind.Komebitsu, 17.5375f, 8.225f, 90f),
         };
 
         // 构建

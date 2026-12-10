@@ -6,23 +6,32 @@ using UnityEngine.UIElements;
 
 namespace HakoOnna.Multiplayer
 {
-    // The room before a match (UI proposal 3.3 and 8.5): the same camera at the gate. On the right the six seats, five
-    // explorers and hers, first come first served; ← → (or the mouse) look along them and the one looked at turns to
+    // The room before a match (UI proposal 3.3 and 8.5): the same camera at the gate. On the right the seats, five
+    // explorers, hers, and under them the two that only watch (the user, 2026-12-05: “观战位 2 个”), first come first served; ← → (or the mouse) look along them and the one looked at turns to
     // the camera with their name card below; Enter (a click) takes the seat. The owner starts once everyone sits and the
     // others are ready; the others press 准备. Over each explorer someone took, that player's name.
     internal sealed partial class GameMenu
     {
-        // The seats in LobbyRules order: the five explorers (ExplorerVisual.Names), then hers.
+        // The seats in LobbyRules order: the five explorers (ExplorerVisual.Names), hers, then the two watch seats.
         private static readonly string[] SeatNames =
-            { "explorer.Daisuke", "explorer.Miho", "explorer.Kenta", "explorer.Yuka", "explorer.Naoki", "ghost.name" };
+            { "explorer.Daisuke", "explorer.Miho", "explorer.Kenta", "explorer.Yuka", "explorer.Naoki", "ghost.name",
+              "lobby.watch1", "lobby.watch2" };
         private static readonly string[] CardTitles =
-            { "lobby.card.Daisuke", "lobby.card.Miho", "lobby.card.Kenta", "lobby.card.Yuka", "lobby.card.Naoki", "lobby.card.ghost" };
+            { "lobby.card.Daisuke", "lobby.card.Miho", "lobby.card.Kenta", "lobby.card.Yuka", "lobby.card.Naoki", "lobby.card.ghost",
+              "lobby.card.watch", "lobby.card.watch" };
         private static readonly string[] CardLines =
-            { "lobby.bio.Daisuke", "lobby.bio.Miho", "lobby.bio.Kenta", "lobby.bio.Yuka", "lobby.bio.Naoki", "lobby.bio.ghost" };
+            { "lobby.bio.Daisuke", "lobby.bio.Miho", "lobby.bio.Kenta", "lobby.bio.Yuka", "lobby.bio.Naoki", "lobby.bio.ghost",
+              "lobby.bio.watch", "lobby.bio.watch" };
 
         private Page lobby;
         private readonly Label[] seatWho = new Label[LobbyRules.SeatCount];
         private readonly Label[] seatState = new Label[LobbyRules.SeatCount];
+        // A small microphone beside the name of whoever is talking (the user, 2026-12-04, 【建议】).
+        private readonly VisualElement[] seatMic = new VisualElement[LobbyRules.SeatCount];
+        private static Texture2D micTexture;
+
+        // The lobby is the page in front: the talk key works on it (VoiceChat).
+        internal static bool LobbyOnTop => Current && Current.TopPage != null && Current.TopPage.id == PageId.Lobby;
         private readonly List<Label> tags = new List<Label>();
         private readonly List<TagSpot> tagSpots = new List<TagSpot>();
         private VisualElement lobbyLeft, lobbyRoster;
@@ -50,8 +59,15 @@ namespace HakoOnna.Multiplayer
                 var row = new VisualElement();
                 row.AddToClassList("hako-seat");
                 if (seat == LobbyRules.GhostSeat) row.AddToClassList("hako-seat--ghost");
+                if (seat >= LobbyRules.FirstWatchSeat) row.AddToClassList("hako-seat--watch");
+                if (seat == LobbyRules.FirstWatchSeat) row.AddToClassList("hako-seat--watch-first");
                 Text(row, SeatNames[seat], "hako-seat-name");
                 seatWho[seat] = Plain(row, "hako-seat-who");
+                var mic = seatMic[seat] = new VisualElement { pickingMode = PickingMode.Ignore };
+                mic.AddToClassList("hako-seat-mic");
+                mic.style.backgroundImage = new StyleBackground(MicTexture());
+                mic.style.display = DisplayStyle.None;
+                row.Add(mic);
                 seatState[seat] = Plain(row, "hako-seat-state");
                 roster.Add(row);
                 Hook(lobby, new Item { element = row, line = true, activate = () => TakeSeat(at), adjust = step => MoveAlongSeats(at, step) });
@@ -126,6 +142,7 @@ namespace HakoOnna.Multiplayer
                 seatWho[seat].text = member != null ? Who(member) : GameText.Get("lobby.empty");
                 seatWho[seat].EnableInClassList("hako-seat-who--empty", member == null);
                 seatWho[seat].EnableInClassList("hako-seat-who--you", member != null && member.Id == session.LocalId);
+                seatMic[seat].style.display = member != null && session.Speaking(member.Id) ? DisplayStyle.Flex : DisplayStyle.None;
                 seatState[seat].text = member == null ? "" : room.Owner == member.Id ? GameText.Get("lobby.owner")
                     : member.Ready ? GameText.Get("lobby.isReady") : "";
             }
@@ -161,6 +178,43 @@ namespace HakoOnna.Multiplayer
             // Development builds start with whoever sits (UI proposal 8.5), so one person can test.
             if (room.MinExplorers == 0 && !room.NeedsGhost)
                 lobbyStatus.text += "\n" + GameText.Get("lobby.devRules");
+        }
+
+        // A microphone drawn in code, white on clear (tinted by the style): a capsule head, the cradle under it, a stem
+        // and a foot. Also the mark by the dead who talk to each other (SpectatorView.DrawTalkers).
+        internal static Texture2D MicTexture()
+        {
+            if (micTexture) return micTexture;
+            const int size = 64;
+            micTexture = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "LobbyMic", wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float px = x + .5f, py = size - (y + .5f);   // py from the top
+                    // The head: a capsule from (32, 14) to (32, 30), radius 10.
+                    float head = Capsule(px, py, 32f, 14f, 30f, 10f);
+                    // The cradle: the lower half of a ring round the head, radius 16, 3 thick.
+                    float ring = Mathf.Abs(Vector2.Distance(new Vector2(px, py), new Vector2(32f, 30f)) - 16f) - 1.6f;
+                    if (py < 30f) ring = Mathf.Max(ring, 30f - py);
+                    float stem = BoxDistance(px, py, 32f, 52f, 1.6f, 6f);
+                    float foot = BoxDistance(px, py, 32f, 57.5f, 10f, 1.6f);
+                    float d = Mathf.Min(Mathf.Min(head, ring), Mathf.Min(stem, foot));
+                    byte alpha = (byte)(Mathf.Clamp01(.5f - d) * 255f);
+                    pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+                }
+            micTexture.SetPixels32(pixels);
+            micTexture.Apply(false, true);
+            return micTexture;
+        }
+
+        private static float Capsule(float x, float y, float cx, float top, float bottom, float radius) =>
+            Vector2.Distance(new Vector2(x, y), new Vector2(cx, Mathf.Clamp(y, top, bottom))) - radius;
+
+        private static float BoxDistance(float x, float y, float cx, float cy, float halfWidth, float halfHeight)
+        {
+            float dx = Mathf.Abs(x - cx) - halfWidth, dy = Mathf.Abs(y - cy) - halfHeight;
+            return Mathf.Max(dx, dy);
         }
 
         private void TakeSeat(int seat) => session.Ask(LobbyRules.Ask.Seat, seat);

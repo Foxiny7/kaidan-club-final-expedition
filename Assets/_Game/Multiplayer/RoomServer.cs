@@ -9,7 +9,7 @@ namespace HakoOnna.Multiplayer
     // ones run on this PC for a test.
     internal static class RoomServer
     {
-        private const string DefaultAddress = "8.217.189.171";
+        private const string DefaultAddress = "47.76.40.89";
 
         internal static string Address
         {

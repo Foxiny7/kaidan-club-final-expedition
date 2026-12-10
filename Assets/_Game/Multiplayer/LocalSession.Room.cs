@@ -47,7 +47,9 @@ namespace HakoOnna.Multiplayer
         internal bool InRoom => roomMode;
         internal bool Connected => connected;
         internal bool IsRoomHost => roomMode && manager.IsHost;
-        internal ulong LocalId => manager.LocalClientId;
+        // This player's number in the room and its match (a connection that came back keeps the number it had,
+        // LocalSession.Rejoin.cs).
+        internal ulong LocalId => matchSelf ?? manager.LocalClientId;
         internal string RoomAddress { get; private set; } = "";
         internal ushort RoomPort { get; private set; } = Port;
         // The room's number on the game's own server (RoomServer) when joined from the room list or 开始游戏; 0 otherwise.
@@ -122,10 +124,13 @@ namespace HakoOnna.Multiplayer
 #endif
 
         // The menu's 加入房间. A name is looked up first; then the client knocks for about ten seconds.
-        internal void JoinRoom(string address, ushort port, string playerName)
+        // `rejoin`: back into a match that is running, for the seat held there (LocalSession.Rejoin.cs).
+        internal void JoinRoom(string address, ushort port, string playerName, bool rejoin = false)
         {
             if (!ready || roomMode || manager.IsListening || manager.ShutdownInProgress)
                 return;
+            joinedName = playerName;
+            joinedToRejoin = rejoin;
             roomMode = true;
             connected = false;
             lobby = null;
@@ -167,15 +172,17 @@ namespace HakoOnna.Multiplayer
             }
             var transport = GetComponent<UnityTransport>();
             transport.SetConnectionData(ip, port);
-            transport.MaxConnectAttempts = ConnectAttempts;
+            // Longer when coming back after a match, while the room's server loads the house again (LocalSession.Again.cs).
+            transport.MaxConnectAttempts = knocks;
             ClearMatch(false);
-            manager.NetworkConfig.ConnectionData = LobbyRules.JoinPayload(Application.version, playerName);
+            manager.NetworkConfig.ConnectionData = LobbyRules.JoinPayload(Application.version, playerName, InstallId, joinedToRejoin);
             if (!manager.StartClient())
             {
                 ReturnToMenu("dialog.cannotConnect");
                 yield break;
             }
             ListenToRoom();
+            BeginNetLog();
         }
 
         // -hakoMode dedicated: a room with no player on this machine; the first to join owns it. When a match has
@@ -193,6 +200,7 @@ namespace HakoOnna.Multiplayer
                 return;
             }
             ListenToRoom();
+            BeginNetLog();
             if (port <= ushort.MaxValue - RoomStatus.StatusOffset)
                 beacon = RoomBeacon.Open(ListenAddress, (ushort)(port + RoomStatus.StatusOffset), Application.version);
             PublishRoom();
@@ -250,6 +258,7 @@ namespace HakoOnna.Multiplayer
             ResetLoot();
             ResetEnding();
             ClearIntro();
+            ResetRejoin();
         }
 
         // Development builds and the editor start with whoever sits (UI proposal 8.5), so one person can test.
@@ -269,6 +278,9 @@ namespace HakoOnna.Multiplayer
             messages.RegisterNamedMessageHandler(RoomAskMessage, ReceiveAsk);
             ListenToIntro();
             ListenToLoot();
+            ListenToRejoin();
+            ListenToAgain();   // back to the room after the match (LocalSession.Again.cs)
+            ListenToLastWords();   // the dead's last words (LocalSession.LastWords.cs)
         }
 
         // Server. Refusals are table keys: each client shows them in its own language.
@@ -277,20 +289,25 @@ namespace HakoOnna.Multiplayer
         {
             response.CreatePlayerObject = false;
             response.Approved = false;
-            if (lobby == null || !LobbyRules.TryReadJoin(request.Payload, out var version, out var name) ||
+            if (lobby == null || !LobbyRules.TryReadJoin(request.Payload, out var version, out var name, out var install, out bool rejoin) ||
                 version != Application.version)
                 response.Reason = "dialog.version";
-            else if (lobby.CanJoin() == LobbyRules.JoinCheck.Started)
-                response.Reason = "dialog.started";
-            else if (!lobby.Join(request.ClientNetworkId, name))
+            else if (rejoin || lobby.CanJoin() == LobbyRules.JoinCheck.Started)
+                // Only the install whose seat is held comes into a match that runs (LocalSession.Rejoin.cs).
+                ApproveRejoin(request.ClientNetworkId, install, rejoin, response);
+            else if (!lobby.Join(request.ClientNetworkId, name, install))
                 response.Reason = "dialog.full";
             else
+            {
                 response.Approved = true;
+                OwnerBack(request.ClientNetworkId);   // back to the room after the match (LocalSession.Again.cs)
+            }
         }
 
         private void RoomConnected(ulong clientId)
         {
             if (clientId == manager.LocalClientId) connected = true;
+            if (manager.IsServer) WelcomeBack(clientId);   // a seat that was held (LocalSession.Rejoin.cs)
             if (manager.IsServer) SendRoom();
             else RoomChanged?.Invoke();
         }
@@ -308,15 +325,18 @@ namespace HakoOnna.Multiplayer
             SendRoom();
             if (dedicated && lobby.Started && lobby.Members.Count == 0)
                 ReturnToMenu(null);
+            else CheckAgain();   // the others may all have asked to go back already (LocalSession.Again.cs)
         }
 
         // The network stopped without this player leaving: the host closed the room, the server went away, the
         // connection failed or was refused. Back to the menu, which says why.
         private void RoomStopped()
         {
-            if (leaving)
+            // The old match's server has gone to open the room again: this screen keeps its results (LocalSession.Again.cs).
+            if (leaving || roomOpenAgain)
                 return;
             var reason = string.IsNullOrEmpty(lastReason) ? manager.DisconnectReason : lastReason;
+            NoteStopped(reason);   // LocalSession.Rejoin.cs: refused, or the room closed, and no seat waits there
             // A room from the list that can't be reached has most likely just closed (the address was never typed).
             var notice = !string.IsNullOrEmpty(reason) && GameText.Has(reason) ? reason
                 : connected ? "dialog.lost" : ServerRoom > 0 ? "dialog.roomGone" : "dialog.cannotConnect";
@@ -326,7 +346,9 @@ namespace HakoOnna.Multiplayer
         // Server: everyone gets the room as it is now, the host's own menu included (and the room list, PublishRoom).
         private void SendRoom()
         {
-            if (lobby == null || !manager.IsServer || !manager.IsListening)
+            // Quitting: the network drops its clients one by one while its messaging is already gone.
+            if (lobby == null || !manager.IsServer || !manager.IsListening
+                || manager.ShutdownInProgress || manager.CustomMessagingManager == null)
                 return;
             PublishRoom();
             var bytes = lobby.Write();
@@ -337,6 +359,7 @@ namespace HakoOnna.Multiplayer
                     if (client != manager.LocalClientId)
                         manager.CustomMessagingManager.SendNamedMessage(RoomStateMessage, client, writer);
             }
+            RoomMoved();   // LocalSession.Again.cs
             RoomChanged?.Invoke();
         }
 
@@ -351,8 +374,10 @@ namespace HakoOnna.Multiplayer
                 if (copy == null)
                     return;
                 lobby = copy;
+                roomArrivedAt = Time.realtimeSinceStartup;   // LocalSession.NetLog.cs
             }
             catch (OverflowException) { return; }
+            RoomMoved();   // LocalSession.Again.cs
             RoomChanged?.Invoke();
         }
 
@@ -360,7 +385,10 @@ namespace HakoOnna.Multiplayer
         internal void Ask(LobbyRules.Ask ask, int argument = 0)
         {
             if (!roomMode || lobby == null || !manager.IsListening)
+            {
+                if (roomMode) LogAsk(manager.LocalClientId, ask, argument, false);   // LocalSession.NetLog.cs
                 return;
+            }
             if (manager.IsServer)
             {
                 ApplyAsk(manager.LocalClientId, ask, argument);
@@ -372,6 +400,7 @@ namespace HakoOnna.Multiplayer
                 writer.WriteValueSafe(argument);
                 manager.CustomMessagingManager.SendNamedMessage(RoomAskMessage, NetworkManager.ServerClientId, writer);
             }
+            LogAsk(manager.LocalClientId, ask, argument, true);
         }
 
         private void ReceiveAsk(ulong sender, FastBufferReader reader)
@@ -386,11 +415,22 @@ namespace HakoOnna.Multiplayer
                 reader.ReadValueSafe(out argument);
             }
             catch (OverflowException) { return; }
+            LogAsk(sender, (LobbyRules.Ask)ask, argument, true);
             ApplyAsk(sender, (LobbyRules.Ask)ask, argument);
         }
 
         private void ApplyAsk(ulong from, LobbyRules.Ask ask, int argument)
         {
+            // Back to the room: only once the match is over, by the player's number in it (LocalSession.Again.cs).
+            if (ask == LobbyRules.Ask.Back)
+            {
+                if (MatchOver && lobby.GoBack(MatchOf(from)))
+                {
+                    SendRoom();
+                    CheckAgain();
+                }
+                return;
+            }
             if (lobby.Apply(from, ask, argument) && ask == LobbyRules.Ask.Start)
                 BeginMatch();
             // A refused request too: the asker's screen goes back to what the room really is.
@@ -401,7 +441,7 @@ namespace HakoOnna.Multiplayer
         // when it is over, or at once in the solo test.
         private void BeginMatch()
         {
-            SetUpMatch(lobby.Members.Count(member => !member.IsGhost && member.Seated), true);
+            SetUpMatch(lobby.ExplorerCount, true);
             SpawnKeys();
             matchStartedAt = ServerNow;
             spawnSlots.Clear();
@@ -418,14 +458,17 @@ namespace HakoOnna.Multiplayer
                 if (member.IsGhost)
                 {
                     hiderClient = member.Id;
-                    SpawnHider(member.Id);
+                    SpawnHiderForSeat(member);
                 }
-                else if (member.Seated && member.Seat < spawnPoints.Length)
+                else if (member.IsWatcher)
+                    AddSpectator(member.Id);   // no pawn: they watch the explorers (LocalSession.Again.cs)
+                else if (member.IsExplorer && member.Seat < spawnPoints.Length)
                 {
                     spawnSlots[member.Id] = member.Seat;
                     var point = spawnPoints[member.Seat];
                     var pawn = Instantiate(manager.NetworkConfig.PlayerPrefab, point.position + Vector3.up * 0.05f, point.rotation);
-                    pawn.GetComponent<NetworkObject>().SpawnAsPlayerObject(member.Id);
+                    // Kept when the connection goes, and for a seat that is held already (LocalSession.Rejoin.cs).
+                    SpawnForSeat(pawn.GetComponent<NetworkObject>(), member);
                 }
             }
         }
@@ -433,11 +476,13 @@ namespace HakoOnna.Multiplayer
         // The menu's 离开房间. The host's room closes for everyone, and they are told why.
         internal void LeaveRoom()
         {
+            comeBack = null;   // the results page's 离开房间 after the room opened again: not back into it (LocalSession.Again.cs)
             if (!roomMode)
             {
                 Disconnect();
                 return;
             }
+            SayGoodbye();   // a client that leaves by the menu keeps no seat (LocalSession.Rejoin.cs)
             if (manager.IsServer && manager.IsListening)
                 foreach (var client in manager.ConnectedClientsIds.ToArray())
                     if (client != manager.LocalClientId)
@@ -465,7 +510,8 @@ namespace HakoOnna.Multiplayer
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             // This object came along from the first load (the NetworkManager keeps itself); the new scene brings its own.
-            SceneManager.LoadScene(0);
+            // By path: build scene 0 is the studio logo (StudioLogo), which only the game's start plays.
+            SceneManager.LoadScene(StudioLogo.SessionScene);
             Destroy(gameObject);
         }
 

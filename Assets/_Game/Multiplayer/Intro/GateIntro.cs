@@ -314,7 +314,7 @@ namespace HakoOnna.Multiplayer
             }
             float bars = Ramp(t, BarsIn, BarsInEnd) * (1f - Ramp(t, BarsOut, BarsOutEnd));
             float stamp = isGhost ? 0f : Ramp(t, StampIn, StampInEnd) * (1f - Ramp(t, StampOut, StampOutEnd));
-            menu.ShowIntro(black, bars, stamp, SkipLine(t, state));
+            menu.ShowIntro(black, bars, stamp, session.Watcher ? "" : SkipLine(t, state));   // a watch seat has no say
             HandOver(t, dt);
         }
 
@@ -763,7 +763,8 @@ namespace HakoOnna.Multiplayer
 
         private void HandOver(float t, float dt)
         {
-            var pawn = LocalPawn();
+            // A watcher has no pawn: their spectator camera takes over instead (LocalSession.Again.cs).
+            bool pawn = LocalPawn() || SpectatorView.Current;
             if (pawn)
             {
                 if (ear) ear.enabled = false;   // the pawn's camera hears from now on
@@ -817,7 +818,7 @@ namespace HakoOnna.Multiplayer
                     if (!actors[seat]) continue;
                     bool there = since > OthersWait;
                     foreach (var pawn in pawns)
-                        if (pawn.IsSpawned && pawn.OwnerClientId == owners[seat]) there = true;
+                        if (pawn.IsSpawned && pawn.MatchId == owners[seat]) there = true;
                     if (there)
                     {
                         Destroy(actors[seat].gameObject);

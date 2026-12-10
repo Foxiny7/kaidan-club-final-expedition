@@ -85,6 +85,19 @@ def whiff():
     return peak_to(cut(x, front(x) - int(.10 * SR), .45, .15), -3.0)
 
 
+def miss():
+    """0.7 s (2026-12-05, the pounce). A pounce that caught nobody: her hands and knees come down on the bare floor
+    at 0.02 s, the weight of her a moment after, and a short skid of skin on wood. Played at the end of the pounce."""
+    x = take("Hunt_Emerge", 3)
+    hands = cut(x, onset(x) - int(.02 * SR), .45, .15)
+    thump = take("Hunt_BodyFall", 4)
+    thump = cut(thump, front(thump) - int(.01 * SR), .4, .2)
+    skid = take("Hunt_Whiff", 4)
+    skid = d.filt(cut(skid, front(skid) - int(.05 * SR), .35, .2), "lowpass", 1800.0)
+    y = d.place(.7, [(0.0, hands, 1.0), (.06, d.filt(thump, "lowpass", 800.0), .55), (.12, skid, .25)])
+    return peak_to(y, -2.0)
+
+
 def grab():
     """1.0 s. Her hands on their head at 0.02 s; their knees on the floor at 0.35 s (HuntView.SettleSeconds)."""
     x = take("Hunt_Grab", 2)
@@ -202,20 +215,20 @@ def write(name, x):
     return x
 
 
-NAMES = ("Hunt_Emerge", "Hunt_Whiff", "Hunt_Grab", "Hunt_Hold", "Hunt_NeckSnap", "Hunt_BodyFall", "Hunt_Hit",
+NAMES = ("Hunt_Emerge", "Hunt_Whiff", "Hunt_Miss", "Hunt_Grab", "Hunt_Hold", "Hunt_NeckSnap", "Hunt_BodyFall", "Hunt_Hit",
          "Hunt_Death", "Hunt_Knockback")
 
 
 def main():
     src = d.load(os.path.join(FOLEY, "HiderShriek.wav"))
-    made = [write("Hunt_Emerge", emerge()), write("Hunt_Whiff", whiff()), write("Hunt_Grab", grab()),
+    made = [write("Hunt_Emerge", emerge()), write("Hunt_Whiff", whiff()), write("Hunt_Miss", miss()), write("Hunt_Grab", grab()),
             write("Hunt_Hold", hold()), write("Hunt_NeckSnap", neck()), write("Hunt_BodyFall", body_fall()),
             write("Hunt_Hit", hit(src)), write("Hunt_Death", death(src)), write("Hunt_Knockback", knockback(src))]
     gap = np.zeros(int(.6 * SR))
     preview = np.concatenate([part for x in made for part in (x, gap)])
     wavfile.write(os.path.join(ROOT, "Assets", "_Art", "Import~", "sfx_hunt", "Hunt_Preview.wav"), SR,
                   np.round(np.clip(preview, -1.0, 1.0) * 32767.0).astype(np.int16))
-    print("preview %.1f s: Emerge, Whiff, Grab, Hold, NeckSnap, BodyFall, Hit, Death, Knockback" % (len(preview) / SR))
+    print("preview %.1f s: Emerge, Whiff, Miss, Grab, Hold, NeckSnap, BodyFall, Hit, Death, Knockback" % (len(preview) / SR))
     if "--install" in sys.argv:
         for name in NAMES:
             shutil.copyfile(os.path.join(OUT, name + ".wav"), os.path.join(FOLEY, name + ".wav"))

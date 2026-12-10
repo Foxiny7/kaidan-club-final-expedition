@@ -5,7 +5,7 @@ namespace HakoOnna.Tests
 {
     public sealed class LobbyRulesTests
     {
-        private const ulong Host = 0, Ann = 1, Ben = 2, Cid = 3, Dee = 4, Eve = 5, Fay = 6;
+        private const ulong Host = 0, Ann = 1, Ben = 2, Cid = 3, Dee = 4, Eve = 5, Fay = 6, Gus = 7, Hal = 8;
 
         private static LobbyRules Room() => new LobbyRules(LobbyRules.DefaultMinExplorers, true);
 
@@ -29,23 +29,30 @@ namespace HakoOnna.Tests
         }
 
         [Test]
-        public void TheRoomHoldsSixAndShutsOnceTheMatchStarts()
+        // Eight (the user, 2026-12-08: “上限改成8人”): a full match and both watchers.
+        public void TheRoomHoldsEightAndShutsOnceTheMatchStarts()
         {
+            Assert.AreEqual(8, LobbyRules.Capacity);
             var room = new LobbyRules(0, false);
-            foreach (var id in new[] { Host, Ann, Ben, Cid, Dee, Eve })
+            foreach (var id in new[] { Host, Ann, Ben, Cid, Dee, Eve, Fay, Gus })
                 Assert.IsTrue(room.Join(id, "p" + id));
             Assert.AreEqual(LobbyRules.JoinCheck.Full, room.CanJoin());
-            Assert.IsFalse(room.Join(Fay, "Fay"));
-            room.Leave(Eve);
+            Assert.IsFalse(room.Join(Hal, "Hal"));
+            room.Leave(Gus);
             Assert.AreEqual(LobbyRules.JoinCheck.Ok, room.CanJoin());
             foreach (var member in room.Members)
             {
                 Assert.IsTrue(room.TakeSeat(member.Id, (int)member.Id));
                 Assert.IsTrue(room.SetReady(member.Id, true));
             }
+            Assert.IsTrue(room.Join(Gus, "Gus"));
+            Assert.IsTrue(room.TakeSeat(Gus, LobbyRules.FirstWatchSeat + 1));
+            Assert.IsTrue(room.SetReady(Gus, true));
+            Assert.AreEqual(5, room.ExplorerCount, "two watchers and her, and still five explorers");
+            Assert.AreEqual(LobbyRules.JoinCheck.Full, room.CanJoin());
             Assert.IsTrue(room.Start(Host));
             Assert.AreEqual(LobbyRules.JoinCheck.Started, room.CanJoin());
-            Assert.IsFalse(room.Join(Fay, "Fay"));
+            Assert.IsFalse(room.Join(Hal, "Hal"));
             Assert.IsFalse(room.TakeSeat(Host, LobbyRules.GhostSeat), "the line-up is fixed once it starts");
             Assert.IsFalse(room.StandUp(Ann));
         }
@@ -204,6 +211,88 @@ namespace HakoOnna.Tests
             Assert.AreEqual(65535, port);
             Assert.IsFalse(LobbyRules.TryParsePort("-1", out _));
             Assert.IsFalse(LobbyRules.TryParsePort("+80", out _));
+        }
+
+        // Point 26 of the second playtest (the user, 2026-12-05): two seats that only watch, and the way back to the room.
+        [Test]
+        public void TheTwoWatchSeatsTakeNoPartInTheMatch()
+        {
+            var room = new LobbyRules(1, true);
+            Assert.IsTrue(room.Join(Host, "Host", "install-host"));
+            Assert.IsTrue(room.Join(Ann, "Ann", "install-ann"));
+            Assert.IsTrue(room.Join(Ben, "Ben", "install-ben"));
+            Assert.IsTrue(room.Join(Cid, "Cid", "install-cid"));
+            Assert.IsTrue(room.TakeSeat(Host, 0));
+            Assert.IsTrue(room.TakeSeat(Ann, LobbyRules.GhostSeat));
+            Assert.IsTrue(room.TakeSeat(Ben, LobbyRules.FirstWatchSeat));
+            Assert.IsFalse(room.TakeSeat(Cid, LobbyRules.FirstWatchSeat), "one watcher per watch seat");
+            Assert.IsTrue(room.TakeSeat(Cid, LobbyRules.FirstWatchSeat + 1));
+            Assert.AreEqual(LobbyRules.SeatCount, LobbyRules.FirstWatchSeat + LobbyRules.WatchSeats);
+            Assert.IsFalse(room.TakeSeat(Cid, LobbyRules.SeatCount));
+            var watcher = room.Find(Ben);
+            Assert.IsTrue(watcher.IsWatcher && watcher.Seated && !watcher.IsExplorer && !watcher.IsGhost);
+            Assert.IsTrue(room.Find(Host).IsExplorer && !room.Find(Ann).IsExplorer);
+            Assert.AreEqual(1, room.ExplorerCount, "watchers are not explorers");
+            Assert.AreEqual(LobbyRules.StartCheck.NotReady, room.CanStart(Host), "watchers say they are ready too");
+            foreach (var id in new[] { Ann, Ben, Cid }) Assert.IsTrue(room.SetReady(id, true));
+            Assert.IsTrue(room.Start(Host));
+            Assert.IsFalse(room.Hold(Ben, 100), "nothing of a watcher's waits in the match");
+            Assert.IsTrue(room.Hold(Host, 100));
+            Assert.AreEqual(LobbyRules.JoinCheck.Gone, room.CanRejoin("install-ben", 0));
+            // Coming back to watch (2026-12-05): a watcher's seat is held as one who only watches; never hers.
+            Assert.IsFalse(room.HoldToWatch(Ann, 100), "her seat is not one that only watches");
+            Assert.IsTrue(room.HoldToWatch(Ben, double.MaxValue));
+            Assert.AreEqual(LobbyRules.JoinCheck.Ok, room.CanRejoin("install-ben", 1e9));
+            Assert.IsTrue(ReferenceEquals(watcher, room.Rejoin("install-ben", 1e9)));
+            Assert.IsFalse(watcher.Away);
+            Assert.AreEqual(LobbyRules.Capacity, LobbyRules.SeatCount, "the room holds a full match and both watchers");
+        }
+
+        [Test]
+        public void AfterTheMatchEveryoneAsksToGoBack()
+        {
+            var room = new LobbyRules(0, false);
+            Assert.IsFalse(room.GoBack(Host), "nobody in the room");
+            foreach (var id in new[] { Host, Ann, Ben })
+            {
+                Assert.IsTrue(room.Join(id, "p" + id, "install-" + id));
+                Assert.IsTrue(room.TakeSeat(id, (int)id));
+                if (id != Host) Assert.IsTrue(room.SetReady(id, true));
+            }
+            Assert.IsFalse(room.Apply(Ann, LobbyRules.Ask.Back, 0), "not before the match");
+            Assert.IsTrue(room.Start(Host));
+            Assert.IsFalse(room.EveryoneBack);
+            Assert.IsTrue(room.Apply(Ann, LobbyRules.Ask.Back, 0));
+            Assert.IsTrue(room.GoBack(Host));
+            Assert.IsFalse(room.EveryoneBack);
+            Assert.IsTrue(room.Hold(Ben, 100));
+            Assert.IsTrue(room.EveryoneBack, "one whose connection is lost is not waited for");
+            var copy = LobbyRules.Read(room.Write());
+            Assert.IsTrue(copy.Find(Ann).Back && copy.Find(Host).Back && !copy.Find(Ben).Back, "the clients see who asked");
+            Assert.AreEqual(LobbyRules.FirstWatchSeat, LobbyRules.Read(Watching()).Members[0].Seat);
+        }
+
+        [Test]
+        public void TheOwnerGetsTheRoomBackAfterTheReload()
+        {
+            var room = new LobbyRules(0, false);
+            Assert.IsTrue(room.Join(Ann, "Ann", "install-ann"));
+            Assert.IsTrue(room.Join(Host, "Host", "install-host"));
+            Assert.AreEqual(Ann, room.Owner, "the first to come back owns the room for now");
+            Assert.IsFalse(room.HandOwner(Ben), "not in the room");
+            Assert.IsTrue(room.HandOwner(Host));
+            Assert.AreEqual(Host, room.Owner);
+            Assert.AreEqual(Host, LobbyRules.Read(room.Write()).Owner);
+            Assert.IsTrue(room.TakeSeat(Ann, 1) && room.TakeSeat(Host, 0) && room.SetReady(Ann, true) && room.Start(Host));
+            Assert.IsFalse(room.HandOwner(Ann), "not once the match has begun");
+        }
+
+        private static byte[] Watching()
+        {
+            var room = new LobbyRules(0, false);
+            room.Join(Ann, "Ann");
+            room.TakeSeat(Ann, LobbyRules.FirstWatchSeat);
+            return room.Write();
         }
 
         [Test]

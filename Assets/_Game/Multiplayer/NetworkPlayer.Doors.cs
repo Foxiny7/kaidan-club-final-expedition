@@ -35,11 +35,11 @@ namespace HakoOnna.Multiplayer
             else
             {
                 if (door.IsOpen)
-                    foreach (var peer in NetworkManager.ConnectedClientsList)
-                        if (peer.PlayerObject && peer.PlayerObject.TryGetComponent<CharacterController>(out var character) &&
+                    foreach (var pawn in All)   // also one whose connection is lost (NetworkPlayer.Rejoin.cs)
+                        if (pawn && pawn.IsSpawned && pawn.TryGetComponent<CharacterController>(out var character) &&
                             door.WorldClosedVolume.Intersects(character.bounds)) return;
                 door.IsOpen = !door.IsOpen;
-                session.Hear(transform.position, session.Rules.Hunt.DoorEnergy);
+                session.Hear(transform.position, session.Rules.Hunt.DoorEnergy, this);
             }
             DoorChangedRpc(id, door.IsOpen);
         }

@@ -43,6 +43,12 @@ namespace HakoOnna.Multiplayer
         internal static string Explorer(int character) =>
             GameText.Get("explorer." + ExplorerVisual.Names[character % ExplorerVisual.Names.Length]);
 
+        // The same with the name the player typed for the room: 角色名（玩家名） / Character (Player) (the user,
+        // 2026-12-04: “游戏内带上游戏ID”). The character alone where there is no such name (the solo test, the quick
+        // launches). The one place this format is made.
+        internal static string Explorer(int character, string player) =>
+            string.IsNullOrWhiteSpace(player) ? Explorer(character) : GameText.Get("hud.nameWithPlayer", Explorer(character), player.Trim());
+
         // A name on a 3D map, on one line and centred under the point: as wide as its text, since the English names
         // are longer than the old Japanese ones. In the paper white unless the caller set a colour (GUI.color).
         internal static void Tag(float x, float y, string text)

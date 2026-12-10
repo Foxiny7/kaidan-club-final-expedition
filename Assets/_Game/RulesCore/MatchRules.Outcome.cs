@@ -87,16 +87,61 @@ namespace HakoOnna.Rules
         // The container she is in (null: no ghost in this match, or she is out of the containers).
         public int? HakoOnnaContainer => hakoOnna?.ContainerId;
 
-        // Rework 7.14. S: their own route done, or they ended her themselves (the fire does not count). A: alive when
-        // the team won. B: alive and out of the gate. C: gone, but the team won. D: gone, and the team did not win.
+        // Rework 7.14. S: they ended her themselves (the fire does not count), or their own route done and they did
+        // not die. A: alive when the team won. B: alive and out of the gate. C: gone, but the team won. D: gone, and
+        // the team did not win. Gone with their own route done: one grade above what dying gave (the user,
+        // 2026-12-05: “个人路线完成但是死亡，会在死亡的评级上升一个评级而不是直接S”).
         public Rating RatingOf(int playerId)
         {
-            if (personalRoutes.Contains(playerId) || (teamWin != Ending.None && finisher == playerId)) return Rating.S;
+            if (teamWin != Ending.None && finisher == playerId) return Rating.S;
             var fate = FateOf(playerId);
             bool won = teamWin != Ending.None;
+            bool own = personalRoutes.Contains(playerId);
+            if (own && (fate == Fate.Alive || fate == Fate.Escaped)) return Rating.S;
             if (fate == Fate.Escaped) return Rating.B;
             if (fate == Fate.Alive) return won ? Rating.A : Rating.D;
-            return won ? Rating.C : Rating.D;
+            var gone = won ? Rating.C : Rating.D;
+            return own ? gone + 1 : gone;
+        }
+
+        // Her side of the results (the user, 2026-12-05: “游戏结算新增一个郁子的评价”; plan answered “都按建议做”): the
+        // outcome only. Counted: every explorer of the match but those whose connection went while still in the house
+        // (Left). Taken: those she took, from her container or in a hunt.
+        public int GhostCounted
+        {
+            get
+            {
+                int counted = 0;
+                foreach (var fate in fates.Values)
+                    if (fate != Fate.Left) counted++;
+                return counted;
+            }
+        }
+
+        public int GhostTaken
+        {
+            get
+            {
+                int taken = 0;
+                foreach (var fate in fates.Values)
+                    if (fate == Fate.Taken) taken++;
+                return taken;
+            }
+        }
+
+        // Not ended by the team (no seal, fire or kill): S everyone taken, A at least half, B at least one, C nobody.
+        // Ended by the team: C at least half taken, D fewer.
+        public Rating GhostRating
+        {
+            get
+            {
+                int counted = GhostCounted, taken = GhostTaken;
+                bool half = counted > 0 && taken * 2 >= counted;
+                if (teamWin != Ending.None) return half ? Rating.C : Rating.D;
+                if (counted > 0 && taken == counted) return Rating.S;
+                if (half) return Rating.A;
+                return taken > 0 ? Rating.B : Rating.C;
+            }
         }
     }
 }

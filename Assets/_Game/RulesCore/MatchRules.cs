@@ -21,6 +21,8 @@ namespace HakoOnna.Rules
         Kokkuri, Camera, CarKey,
         // Rework 7.4: the walkie-talkie (MatchRules.Radio.cs).
         Radio,
+        // 2026-12-09: what heals (MatchRules.Healing.cs).
+        Bandage, FirstAidKit,
     }
     public enum WeaknessOutcome { Rejected, Consumed, HakoOnnaDefeated, ExplorerTaken }
 
@@ -42,10 +44,17 @@ namespace HakoOnna.Rules
             this.weakness = weakness;
         }
 
-        // V1.4 3.8: six places, the flashlight in one of them. Each bag carried adds two, two bags at most (rework 7.3).
-        public const int InventorySize = 6;
-        public const int BagSlots = 2, MaxBags = 2;
-        public const int MaxInventory = InventorySize + BagSlots * MaxBags;
+        // Seven places, the flashlight in one of them (V1.4 3.8 had six). Two bags at most (rework 7.3): the first one
+        // carried adds two places, the second only one, so ten is the most and the number keys 1–9 and 0 reach every
+        // place (the user, 2026-12-04, after the first playtest: “背满俩个信玄袋也改成10格，第二个袋子只加一个格”).
+        public const int InventorySize = 7;
+        public const int MaxBags = 2;
+        public const int FirstBagSlots = 2, SecondBagSlots = 1;
+        public const int MaxInventory = InventorySize + FirstBagSlots + SecondBagSlots;
+
+        // How many places the bag has with that many bags carried: 7, 9, 10.
+        public static int PlacesWith(int bags) =>
+            InventorySize + (bags >= 1 ? FirstBagSlots : 0) + (bags >= 2 ? SecondBagSlots : 0);
         // V1.4 3.5: a container holds this many things, each in a place of its own.
         public const int ContainerCapacity = 3;
         // Player.Receive: taken without filling a place (a bag is worn, the map is the whole team's).
@@ -54,9 +63,12 @@ namespace HakoOnna.Rules
         // The team has the house plan (rework 7.10): one explorer took it, everyone may use the map.
         public bool TeamHasMap { get; private set; }
 
-        // Any number of these lie in one place (V1.4 3.8, rework 7.9).
+        // Any number of these lie in one place: the keys (V1.4 3.8), the batteries (rework 7.9), and since 2026-12-04
+        // the matches and the omamori (the user: “火柴和电池的格子可堆叠，御守的格子可堆叠”). They are spent, dropped and
+        // put into a container one at a time.
         public static bool Stacks(ItemKind kind) =>
-            kind == ItemKind.BoxKey || kind == ItemKind.RoomKey || kind == ItemKind.GardenKey || kind == ItemKind.Batteries;
+            kind == ItemKind.BoxKey || kind == ItemKind.RoomKey || kind == ItemKind.GardenKey || kind == ItemKind.Batteries ||
+            kind == ItemKind.Matches || kind == ItemKind.Omamori || kind == ItemKind.Bandage;
 
         public Player AddExplorer(int playerId, params ItemKind?[] items)
         {
@@ -99,7 +111,18 @@ namespace HakoOnna.Rules
         public void PutInContainer(int containerId, int place, ItemKind? item) => containers[containerId].Slots[place] = item;
 
         // Match start (V1.4 3.1): a padlock hangs on it until someone spends a box key.
-        public void LockContainer(int containerId) => containers[containerId].Locked = true;
+        public void LockContainer(int containerId)
+        {
+            if (!containers[containerId].Locked) LocksPlaced++;
+            containers[containerId].Locked = true;
+        }
+
+        // The padlocks of this match: hung at the start, and opened since (her transfer cooldown goes by them).
+        public int LocksPlaced { get; private set; }
+        public int LocksOpened { get; private set; }
+
+        // Her wait after a transfer now (RulesSettings.TransferCooldownFor).
+        public double TransferCooldown => settings.TransferCooldownFor(LocksOpened, LocksPlaced);
 
         public bool IsLocked(int containerId) => containers.TryGetValue(containerId, out var box) && box.Locked;
 
@@ -129,8 +152,16 @@ namespace HakoOnna.Rules
             var container = containers[containerId];
             if (container.SearcherId != playerId || container.Unlocking || !double.IsPositiveInfinity(container.SearchEndsAt)) return;
             container.SearchStartedAt = now;
-            container.SearchEndsAt = now + settings.SearchSeconds;
+            container.SearchEndsAt = now + SearchSecondsOf(playerId);
         }
+
+        // How long this explorer takes over a search and a padlock: the shared time over their own factor
+        // (ExplorerStats, the user, 2026-12-09).
+        public double SearchSecondsOf(int playerId) =>
+            settings.SearchSeconds / (players.TryGetValue(playerId, out var player) ? player.Stats.Search : 1);
+
+        public double UnlockSecondsOf(int playerId) =>
+            settings.UnlockSeconds / (players.TryGetValue(playerId, out var player) ? player.Stats.Unlock : 1);
 
         // V1.4 3.1: holding E on a locked container with a box key in the bag. Not a search: nothing opens and she
         // takes nobody, but the container counts as being handled (no one else at it, she cannot move in) until the
@@ -146,13 +177,14 @@ namespace HakoOnna.Rules
             container.SearcherId = playerId;
             container.Unlocking = true;
             container.SearchStartedAt = now;
-            container.SearchEndsAt = now + settings.UnlockSeconds;
+            container.SearchEndsAt = now + UnlockSecondsOf(playerId);
             return true;
         }
 
         public bool EndSearch(int playerId, int containerId)
         {
-            if (!players.TryGetValue(playerId, out var player) || player.SearchContainerId != containerId)
+            if (!players.TryGetValue(playerId, out var player) || player.SearchContainerId != containerId ||
+                OpenGrabPending(playerId))   // she has them at it: there is no letting go (MatchRules.OpenRescue.cs)
                 return false;
 
             CloseSearch(player, containers[containerId]);
@@ -203,8 +235,9 @@ namespace HakoOnna.Rules
         {
             if (!players.TryGetValue(playerId, out var player) || player.Role == Role.HakoOnna)
                 return;
+            // Not EndSearch: gone is gone, also while she has them at her opened container (MatchRules.OpenRescue.cs).
             if (player.SearchContainerId.HasValue)
-                EndSearch(playerId, player.SearchContainerId.Value);
+                CloseSearch(player, containers[player.SearchContainerId.Value]);
             ReleaseIfHeld(playerId);
             players.Remove(playerId);
             // Still in the house when they went (a lost connection): out of the match.
@@ -238,13 +271,20 @@ namespace HakoOnna.Rules
                 if (container.Unlocking)
                 {
                     // The key may have gone meanwhile only through a bug; the lock stays on then.
-                    if (explorer.TryConsume(ItemKind.BoxKey)) container.Locked = false;
+                    if (explorer.TryConsume(ItemKind.BoxKey))
+                    {
+                        container.Locked = false;
+                        LocksOpened++;
+                    }
                     CloseSearch(explorer, container);
                 }
                 else if (hakoOnna?.ContainerId == pair.Key)
-                    TakeExplorer(explorer);
+                    OpenedOnHer(explorer, container);   // taken, unless a key can still free them (MatchRules.OpenRescue.cs)
                 else
+                {
+                    container.Caught = false;   // she was in it and is gone (the final hunt): it opens like any other
                     container.IsOpen = true;
+                }
             }
             AdvanceHunt();
             AdvanceItems();
@@ -254,11 +294,12 @@ namespace HakoOnna.Rules
         {
             if (!players.TryGetValue(playerId, out var player) || !player.ContainerId.HasValue ||
                 player.ContainerId == destinationId || now < player.NextTransferAt ||
-                sealBox >= 0 || !CanHideIn(destinationId))   // a talisman holds her where she is (MatchRules.Items.cs)
+                sealBox >= 0 || !CanHideIn(destinationId) ||   // a talisman holds her where she is (MatchRules.Items.cs)
+                OpenGrabVictim >= 0)   // she has someone at her opened container (MatchRules.OpenRescue.cs)
                 return false;
 
             player.ContainerId = destinationId;
-            player.NextTransferAt = now + settings.TransferCooldownSeconds;
+            player.NextTransferAt = now + TransferCooldown;
             return true;
         }
 
@@ -282,21 +323,32 @@ namespace HakoOnna.Rules
                 return WeaknessOutcome.HakoOnnaDefeated;
             }
 
-            TakeExplorer(explorer);
+            TakeExplorer(explorer, containerId);
             return WeaknessOutcome.ExplorerTaken;
         }
 
-        // Taken by her: any search ends, everything carried is gone (not dropped, not handed on) and the player only
-        // watches from then on. Nobody stays behind in the container: only she makes one deadly.
-        private void TakeExplorer(Player explorer)
+        // Taken by her: any search ends and the player only watches from then on. Nobody stays behind in the
+        // container: only she makes one deadly. What they carried is not gone with them any more (the user,
+        // 2026-12-04; MatchRules.Death.cs): it falls around the body, or fills the container she took them into,
+        // and their keys go back onto key spots. `containerId`: the container she takes them into when they are not
+        // searching it (-1: wherever they are searching, if that is hers; otherwise none, an execution).
+        // `floor`: their health ran out (MatchRules.Health.cs): everything falls where they stand, wherever that is.
+        private void TakeExplorer(Player explorer, int containerId = -1, bool floor = false)
         {
+            if (!floor && containerId < 0 && explorer.SearchContainerId is int at && hakoOnna?.ContainerId == at) containerId = at;
             if (explorer.SearchContainerId.HasValue)
                 CloseSearch(explorer, containers[explorer.SearchContainerId.Value]);
 
-            explorer.Clear();
-            explorer.Role = Role.Spectator;
+            int playerId = -1;
+            bool known = false;
             foreach (var pair in players)
-                if (pair.Value == explorer) { fates[pair.Key] = Fate.Taken; break; }
+                if (pair.Value == explorer) { playerId = pair.Key; known = true; break; }
+            LeaveThings(playerId, explorer, containerId);
+            explorer.Clear();
+            explorer.Health = 0;
+            explorer.Role = Role.Spectator;
+            if (known) fates[playerId] = Fate.Taken;
+            Died?.Invoke(LastDeath);
         }
 
         private static void CloseSearch(Player explorer, Container container)
@@ -305,6 +357,7 @@ namespace HakoOnna.Rules
             container.SearcherId = null;
             container.IsOpen = false;
             container.Unlocking = false;
+            container.Caught = false;
         }
 
         private static bool IsWeakness(ItemKind? item)
@@ -330,9 +383,13 @@ namespace HakoOnna.Rules
 
             public Role Role { get; internal set; }
             public int? ContainerId { get; internal set; }
+            // This explorer's own base numbers (ExplorerStats); everyone's until the game says whose seat it is.
+            public ExplorerStats Stats { get; set; } = ExplorerStats.Plain;
+            // Health (MatchRules.Health.cs): full at the start, none once taken.
+            public int Health { get; internal set; } = MaxHealth;
             // Every place there could ever be (MaxInventory); the ones past Capacity stay empty.
             public IReadOnlyList<ItemKind?> Inventory { get; }
-            // How many places the bag has now: six, and two more for each bag carried.
+            // How many places the bag has now: seven, nine with one bag carried, ten with two (PlacesWith).
             public int Capacity { get; private set; }
             public int Bags { get; private set; }
 
@@ -369,7 +426,7 @@ namespace HakoOnna.Rules
                 return -1;
             }
 
-            // One of what that place holds (keys go one at a time, V1.4 3.8).
+            // One of what that place holds (what stacks goes one at a time, V1.4 3.8).
             public bool TryDrop(int slot, out ItemKind kind)
             {
                 kind = default;
@@ -382,7 +439,7 @@ namespace HakoOnna.Rules
 
             public int Receive(ItemKind kind, int selected) => Receive(kind, selected, false);
 
-            // The place it went to; Absorbed for a bag (worn: two more places) and the map (the team's from then on);
+            // The place it went to; Absorbed for a bag (worn: more places) and the map (the team's from then on);
             // -1 when it cannot be taken.
             internal int Receive(ItemKind kind, int selected, bool fromSearch)
             {
@@ -392,7 +449,7 @@ namespace HakoOnna.Rules
                 {
                     if (Bags >= MaxBags) return -1;
                     Bags++;
-                    Capacity = Math.Min(Items.Length, InventorySize + Bags * BagSlots);
+                    Capacity = Math.Min(Items.Length, PlacesWith(Bags));
                     return Absorbed;
                 }
                 if (kind == ItemKind.Map)
@@ -407,7 +464,7 @@ namespace HakoOnna.Rules
                 return slot;
             }
 
-            // Spends one (a key on a lock). False when there is none.
+            // Spends one (a key on a lock, a match on a lamp). False when there is none.
             public bool TryConsume(ItemKind kind)
             {
                 int slot = Array.IndexOf(Items, kind);
@@ -457,6 +514,10 @@ namespace HakoOnna.Rules
             public bool Locked { get; internal set; }
             // The one at it is working the lock, not searching.
             public bool Unlocking { get; internal set; }
+            // The search ended on her: the one at it has a key to press, until then (MatchRules.OpenRescue.cs).
+            public bool Caught { get; internal set; }
+            internal int RescueKey { get; set; }
+            internal double CaughtUntil { get; set; }
 
             internal ItemKind?[] Slots { get; }
             internal double SearchStartedAt { get; set; }

@@ -9,17 +9,16 @@ namespace HakoOnna.Multiplayer
     // The remains route and the diaries, on the house's side (rework 2.2, 第 3 节第 4 条): the well (main garden, since 2026-12-03),
     // the woodshed (by the kura) and the incinerator (back yard), and what every client knows of them. The server's rules decide
     // (MatchRules.Routes.cs); HouseEvents tell the clients, which only show it (WellVisual, IncineratorVisual).
-    // Not here yet: a client joining mid-match is not sent this state (SendLoot carries the locks, gate and map only).
+    // A player who comes back after a lost connection is sent this state as it stands (LocalSession.Rejoin.cs,
+    // SendMatchState); SendLoot carries the locks, gate and map only.
     public sealed partial class LocalSession
     {
         // The woodshed is part of the garden's merged mesh; the scene marks where the armful is taken
         // (Gameplay/Woodshed_Makidana, on the kura's west wall since 2026-12-03). This is the old spot by the back
         // stairs, used only if a scene has no mark.
         private static readonly Vector3 ShedLocal = new Vector3(6.75f, .9f, 24.6f);
-        private const float WellRevealSeconds = 5f;
 
         private readonly List<int> ruledOut = new List<int>();
-        private float wellRevealUntil;
         private bool shed;
 
         internal WellVisual Well { get; private set; }
@@ -29,14 +28,14 @@ namespace HakoOnna.Multiplayer
         internal Vector3 WellPoint => Well.transform.position + Vector3.up * .7f;
         internal Vector3 FirePoint => Incinerator.transform.position + Vector3.up * .6f;
 
-        // What every client knows.
-        internal bool WellKnown { get; private set; }
+        // What every client knows. WoodTaken: armfuls the woodshed has given (it gives Config.firewoodPerMatch).
+        internal int WoodTaken { get; private set; }
+        internal bool WoodshedEmpty => WoodTaken >= Config.firewoodPerMatch;
         internal bool RemainsRaised { get; private set; }
         internal FireStage FireStage { get; private set; }
         internal int[] RuledOutDigits => ruledOut.ToArray();
         // Rework 7.16: the place (1 to 4) of the code's largest digit, 0 until the calendar page is read.
         internal int LargestPlace { get; private set; }
-        internal float WellRevealLeft => Mathf.Max(0f, wellRevealUntil - Time.unscaledTime);
 
         // Start, once the house is loaded.
         private void BindRemains(Transform houseRoot)
@@ -56,10 +55,9 @@ namespace HakoOnna.Multiplayer
         {
             ruledOut.Clear();
             LargestPlace = 0;
-            WellKnown = false;
+            WoodTaken = 0;
             RemainsRaised = false;
             FireStage = FireStage.Empty;
-            wellRevealUntil = 0f;
             if (Well)
             {
                 Well.SetInstalled(WellPart.Pulley, false);
@@ -110,9 +108,8 @@ namespace HakoOnna.Multiplayer
                 case HouseEvent.LargestPlaceKnown:
                     LargestPlace = Mathf.Clamp(id, 0, 4);
                     return true;
-                case HouseEvent.WellRevealed:
-                    WellKnown = true;
-                    wellRevealUntil = Time.unscaledTime + WellRevealSeconds;
+                case HouseEvent.WoodTaken:
+                    WoodTaken = Mathf.Max(WoodTaken, id);
                     return true;
                 case HouseEvent.WellPartFitted:
                     if (Well)

@@ -7,7 +7,7 @@ namespace HakoOnna.Rules
     public enum FireStage { Empty, Remains, Wood, Gasoline, Burning }
 
     // The safe's code and its six clues (rework 第 3 节第 4 条), and the remains route (rework 2.2): the well's three
-    // parts, the well clue, the salvage, the firewood and the fire. Who stands where, what is aimed at and how long E
+    // parts, the salvage, the firewood and the fire (the well clue was taken out on 2026-12-05). Who stands where, what is aimed at and how long E
     // is held belong to the network side; here is only what has been done and what may be done next.
     public sealed partial class MatchRules
     {
@@ -71,16 +71,6 @@ namespace HakoOnna.Rules
 
         // ---------------------------------------------------------------- the well
 
-        // Somebody has read one of the two well clues: only then can the well be salvaged.
-        public bool WellKnown { get; private set; }
-
-        public bool ReadWellClue(int playerId)
-        {
-            if (!Carrier(playerId, out var player) || !player.TryConsume(ItemKind.WellClue)) return false;
-            WellKnown = true;
-            return true;
-        }
-
         public bool Installed(ItemKind part) =>
             part == ItemKind.Pulley ? pulleyOn : part == ItemKind.Rope ? ropeOn : part == ItemKind.Bucket && bucketOn;
 
@@ -109,8 +99,9 @@ namespace HakoOnna.Rules
             return null;
         }
 
+        // The well clue is gone (the user, 2026-12-05): a rigged well can be salvaged straight away.
         public bool CanSalvage(int playerId) =>
-            Carrier(playerId, out var player) && WellRigged && WellKnown && !RemainsRaised && player.PickupSlot(0, ItemKind.Remains) >= 0;
+            Carrier(playerId, out var player) && WellRigged && !RemainsRaised && player.PickupSlot(0, ItemKind.Remains) >= 0;
 
         // The held salvage is done: the remains go to the salvager. The place they took, or -1.
         public int Salvage(int playerId, int selected)
@@ -121,16 +112,30 @@ namespace HakoOnna.Rules
             return slot;
         }
 
-        // An armful from the woodshed, which never runs out; one armful at a time. The place it took, or -1.
-        public int TakeFirewood(int playerId, int selected) =>
-            Carrier(playerId, out var player) && !player.Has(ItemKind.Firewood) ? player.Receive(ItemKind.Firewood, selected) : -1;
+        // The woodshed gives this many armfuls in a match, to the whole team (the user, 2026-12-05: “去拿只能拿俩次
+        // 后续就拿不了了”); after that it gives nothing. Wood that was taken can still be dropped and picked up again.
+        public int FirewoodPerMatch { get; set; } = 2;
+
+        public int FirewoodTaken { get; private set; }
+
+        public bool WoodshedEmpty => FirewoodTaken >= FirewoodPerMatch;
+
+        // An armful from the woodshed; one armful at a time. The place it took, or -1.
+        public int TakeFirewood(int playerId, int selected)
+        {
+            if (WoodshedEmpty || !Carrier(playerId, out var player) || player.Has(ItemKind.Firewood)) return -1;
+            int slot = player.Receive(ItemKind.Firewood, selected);
+            if (slot >= 0) FirewoodTaken++;
+            return slot;
+        }
 
         // ---------------------------------------------------------------- the fire
 
         public FireStage Fire { get; private set; }
 
         // How long the fire must burn before the living win (rework 2.2, the user's number).
-        public double BurnSeconds { get; set; } = 30;
+        // 30 → 45 (the user, 2026-12-05: “火化路线的最终猎杀时间改成45秒”); LocalSession sets it from GameConfig.
+        public double BurnSeconds { get; set; } = 45;
 
         // What the incinerator takes next (null: it is burning).
         public ItemKind? FireNeeds =>

@@ -34,7 +34,7 @@ namespace HakoOnna.Multiplayer
         // Her own sounds (HuntView, Foley/): what she does and her voice.
         private static readonly string[] HerSounds =
         {
-            "Hunt_Emerge", "Hunt_Whiff", "Hunt_Knockback", "Hunt_Hit", "Hunt_Grab", "Hunt_Hold", "Hunt_NeckSnap",
+            "Hunt_Emerge", "Hunt_Whiff", "Hunt_Miss", "Hunt_Knockback", "Hunt_Hit", "Hunt_Grab", "Hunt_Hold", "Hunt_NeckSnap",
             "Hunt_BodyFall", "Hunt_Death", "HiderShriek", "FinalHunt_Rage", "FinalHunt_Cry_A", "FinalHunt_Cry_B",
             "FinalHunt_Cry_C",
         };

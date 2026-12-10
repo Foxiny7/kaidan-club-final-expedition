@@ -26,8 +26,9 @@ namespace HakoOnna.Art.EditorTools
     /// </summary>
     public static partial class HouseBlockoutGenerator
     {
-        /// <summary>V1.4 3.4：室外钥匙能开的两组玻璃拉门。名字要和玩法 LocalSession.Loot.cs 的 GardenDoors 一样。</summary>
-        internal static readonly string[] GardenGlassDoors = { "GlassDoor_Engawa_1", "GlassDoor_EngawaE_1" };
+        /// <summary>V1.4 3.4：室外钥匙能开的玻璃拉门。名字要和玩法 LocalSession.Loot.cs 的 GardenDoors 一样。
+        /// 2026-12-05 用户定：東縁側北头通后院的那组（GlassDoor_EngawaE_0）也用室外钥匙开（9l 补丁）。</summary>
+        internal static readonly string[] GardenGlassDoors = { "GlassDoor_Engawa_1", "GlassDoor_EngawaE_1", "GlassDoor_EngawaE_0" };
 
         /// <summary>挪开的场景家具：挪了多少、放在它上面跟着挪的 Gameplay 点、原来挡着哪个容器。</summary>
         sealed class MovedProp

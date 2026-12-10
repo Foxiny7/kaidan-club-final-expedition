@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace HakoOnna.Rules
 {
-    // The walkie-talkies (rework 7.4, charge 7.9): two to a match, handed at random to two explorers at the start. Held
+    // The walkie-talkies (rework 7.4, charge 7.9): two to a match, handed out at the start, first to the explorers who
+    // bring no thing of their own (PickRadioSeats; the user, 2026-12-04). Held
     // in the bag, a key sends the voice to every other living explorer whose bag holds one with charge left. Only the
     // talking spends charge; standing by and listening spend none. Flat, it neither sends nor receives.
     // Like the flashlight's, the charge is each explorer's own (MatchRules.Items.cs): a radio handed on or picked up
@@ -53,23 +54,40 @@ namespace HakoOnna.Rules
             return true;
         }
 
-        // Which seats start with a radio: `count` different ones drawn from those taken (all of them when there are no
-        // more), in ascending order.
+        // The explorers' seats, in the order of the names (ExplorerVisual.Names): 大辅 0, 美穗 1, 健太 2, 由香 3, 直树 4.
+        public const int MihoSeat = 1, NaokiSeat = 4;
+
+        // What a seat's explorer brings of their own (rework 7.13, 7.14): Miho her camera, Naoki his car key.
+        public static ItemKind? CharacterItem(int seat) =>
+            seat == MihoSeat ? ItemKind.Camera : seat == NaokiSeat ? ItemKind.CarKey : (ItemKind?)null;
+
+        // Which seats start with a radio: `count` different ones of those taken (all of them when there are no more),
+        // in ascending order. The user, 2026-12-04, after the first playtest: “对讲机固定俩台 优先给没自带道具的” — the
+        // seats that bring no thing of their own are drawn first, at random among themselves; only when those run
+        // out does Miho or Naoki get one, so two radios are out whenever two explorers play and a call always has
+        // someone to reach. (The same day's first word, a radio for everyone without a thing of their own, left a
+        // match of Miho, Naoki and one other with a single radio.)
         public static List<int> PickRadioSeats(IReadOnlyList<int> seats, int count, Random random)
         {
             if (random == null) throw new ArgumentNullException(nameof(random));
-            var pool = new List<int>();
+            var first = new List<int>();
+            var then = new List<int>();
             if (seats != null)
                 foreach (int seat in seats)
-                    if (!pool.Contains(seat)) pool.Add(seat);
-            pool.Sort();
+                {
+                    if (seat < 0 || first.Contains(seat) || then.Contains(seat)) continue;
+                    (CharacterItem(seat).HasValue ? then : first).Add(seat);
+                }
+            first.Sort();
+            then.Sort();
             var picked = new List<int>();
-            while (picked.Count < count && pool.Count > 0)
-            {
-                int at = random.Next(pool.Count);
-                picked.Add(pool[at]);
-                pool.RemoveAt(at);
-            }
+            foreach (var pool in new[] { first, then })
+                while (picked.Count < count && pool.Count > 0)
+                {
+                    int at = random.Next(pool.Count);
+                    picked.Add(pool[at]);
+                    pool.RemoveAt(at);
+                }
             picked.Sort();
             return picked;
         }

@@ -25,6 +25,8 @@ namespace HakoOnna.Art
         /// <summary>探索者视图里开过的容器的颜色。什么算“开过”由玩法决定（见 Docs/HakoOnna_DevPlan_V1.4.md 3.7 节），这里只给颜色。
         /// 比黄色暗一截：分不清红绿的玩家靠亮度也能分开，开过的也就不那么抢眼。</summary>
         public static readonly Color ExplorerOpened = new Color(.22f, .62f, .3f);
+        /// <summary>探索者视图里开过、但里面还有东西的容器（2026-12-05 用户定：“蓝色代表搜过但还有东西”）。比绿色亮、偏冷。</summary>
+        public static readonly Color ExplorerLeft = new Color(.3f, .55f, .98f);
 
         public HouseGraph graph;
         /// <summary>0 = 一楼，1 = 二楼，2 = 土蔵。</summary>

@@ -29,9 +29,10 @@ namespace HakoOnna.Tests
         [Test]
         public void GroundExchangeUsesAvailableSlotAndLeavesFullBagUntouched()
         {
-            // V1.4 3.8: six places, the flashlight in the last of these.
+            // Seven places (2026-12-04; V1.4 3.8 had six), the flashlight in the last of these.
             var full = rules.AddExplorer(8, ItemKind.Diary, ItemKind.GateKey, ItemKind.Remains, ItemKind.MaryDoll,
-                ItemKind.Pliers);
+                ItemKind.Pliers, ItemKind.Tonic);
+            Assert.That(full.Inventory[6], Is.EqualTo(ItemKind.Flashlight));
             Assert.That(full.Receive(ItemKind.Diary, 3), Is.EqualTo(-1));
             Assert.That(full.TryDrop(4, out var dropped), Is.True);
             Assert.That(dropped, Is.EqualTo(ItemKind.Pliers));
@@ -80,10 +81,12 @@ namespace HakoOnna.Tests
         {
             var startingExplorer = rules.AddExplorer(3);
 
+            // Seven places since 2026-12-04 (six before).
+            Assert.AreEqual(7, MatchRules.InventorySize);
             Assert.AreEqual(MatchRules.InventorySize, startingExplorer.Capacity);
             Assert.AreEqual(1, startingExplorer.PickupSlot(0));
-            Assert.AreEqual(5, startingExplorer.PickupSlot(5));
-            Assert.AreEqual(1, startingExplorer.PickupSlot(8), "no ninth place: the first empty one");
+            Assert.AreEqual(6, startingExplorer.PickupSlot(6));
+            Assert.AreEqual(1, startingExplorer.PickupSlot(7), "no eighth place without a bag: the first empty one");
             Assert.AreEqual(ItemKind.Flashlight, startingExplorer.Inventory[0]);
         }
 

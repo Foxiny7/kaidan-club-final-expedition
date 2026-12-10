@@ -55,7 +55,7 @@ namespace HakoOnna.Multiplayer
         }
 
         // Server, match start, after the containers: what lies on him, from the match's own seed (none in the quick
-        // tests, which place nothing).
+        // tests, which place nothing). Since 2026-12-04 the house plan is always among it (MatchRules.RollCorpse).
         private void PlaceCorpse()
         {
             Rules.AddCorpse(LootSeed == 0 ? System.Array.Empty<ItemKind>() : MatchRules.RollCorpse(new System.Random(LootSeed ^ 0x5A3B1)));

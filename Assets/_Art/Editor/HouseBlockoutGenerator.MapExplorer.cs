@@ -65,11 +65,11 @@ namespace HakoOnna.Art.EditorTools
         }
 
         /// <summary>
-        /// V1.4 3.4：室外钥匙能开的两组玻璃拉门（座敷前一组、東縁側东面一组）。2026-12-03 起地图上和别的门一样画成门洞，
+        /// V1.4 3.4：室外钥匙能开的玻璃拉门（座敷前一组、東縁側东面一组；2026-12-05 加上東縁側北头通后院的一组）。2026-12-03 起地图上和别的门一样画成门洞，
         /// 不标锁（V1.4 3.7）；别的玻璃拉门和窗照样是墙。名字要和玩法 LocalSession.Loot.cs 的 GardenDoors 一样
         /// （BuildDoors 按“GlassDoor_房间_序号”起名）。
         /// </summary>
-        static readonly string[] MapGardenGlassDoors = { "GlassDoor_Engawa_1", "GlassDoor_EngawaE_1" };
+        static readonly string[] MapGardenGlassDoors = { "GlassDoor_Engawa_1", "GlassDoor_EngawaE_1", "GlassDoor_EngawaE_0" };
 
         /// <summary>两组门在场景里的范围（门扇、门框）。地图在 BuildDoors 之后才建，找得到；找不到的那组 size 为 0，地图上照旧是墙。</summary>
         static Bounds[] GardenGlassDoorBounds(Transform gameplay)

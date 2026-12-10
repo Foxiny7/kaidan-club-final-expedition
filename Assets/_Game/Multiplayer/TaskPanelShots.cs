@@ -107,14 +107,13 @@ namespace HakoOnna.Multiplayer
             Report(pawn, "t1");
             Check(Card(pawn, Ending.Escape, false, false, 0, 0) && Card(pawn, Ending.Kill, false, false, 0, 0), "t1: no route open");
 
-            // The plan found. The gate route at the open safe (the key next); the well's with its clue read and a rope in
-            // the bag (the parts next).
+            // The plan found. The gate route at the open safe (the key next); the well's with a rope in the bag (the
+            // parts next; no well clue since 2026-12-05).
             Check(pawn.TestGive(ItemKind.Map), "the house plan picked up");
             session.Tell(LocalSession.HouseEvent.MapFound);
             session.Tell(LocalSession.HouseEvent.RouteOpened, (int)Ending.Escape);
             session.Tell(LocalSession.HouseEvent.RouteOpened, (int)Ending.Burn);
             session.Safe.Apply(true, false, 0);
-            session.Tell(LocalSession.HouseEvent.WellRevealed);
             Check(pawn.TestGive(ItemKind.Rope), "a rope picked up");
             var nav = session.Nav;
             until = Time.realtimeSinceStartup + 20f;
@@ -123,7 +122,7 @@ namespace HakoOnna.Multiplayer
             yield return Capture("t2_two_routes", 2f);
             Report(pawn, "t2");
             Check(Card(pawn, Ending.Escape, true, false, 2, 1), "t2: the gate route shows two steps, the key is next");
-            Check(Card(pawn, Ending.Burn, true, false, 3, 0), "t2: the remains route shows three steps, the parts are next");
+            Check(Card(pawn, Ending.Burn, true, false, 2, 0), "t2: the remains route shows two steps, the parts are next");
 
             // The gate key taken: its tick is stamped and the rest of the route comes out (caught on the way).
             Check(pawn.TestGive(ItemKind.GateKey), "the gate key picked up");

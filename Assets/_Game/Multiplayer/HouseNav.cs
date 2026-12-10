@@ -197,6 +197,36 @@ namespace HakoOnna.Multiplayer
             return nearest < float.MaxValue;
         }
 
+        private static readonly Vector3[] walked = new Vector3[256];
+
+        // How long the walk from `from` to `to` is, without keeping its corners (the guide markers,
+        // NetworkPlayer.Marks.cs; nothing is allocated). `through`: one of the house's doors counted as open even while
+        // locked, for the way up to that door itself (-1: none). False: no way at all (not built yet, off the mesh).
+        // `blocked`: the only way goes through another locked door; the length is then of that whole way.
+        internal bool Walk(Vector3 from, Vector3 to, int through, out float length, out bool blocked)
+        {
+            length = 0f;
+            blocked = false;
+            if (!Ready) return false;
+            if (!NavMesh.SamplePosition(from + Vector3.up * .1f, out var start, 1.5f, NavMesh.AllAreas)) return false;
+            if (!NavMesh.SamplePosition(to, out var end, 2.5f, NavMesh.AllAreas)) return false;
+            int open = NavMesh.AllAreas;
+            for (int k = 0; k < keyedDoors.Count; k++)
+                if (keyedDoors[k] != through && doors[keyedDoors[k]].Locked) open &= ~(1 << (FirstDoorArea + k));
+            var filter = new NavMeshQueryFilter { agentTypeID = agentType, areaMask = open };
+            if (!NavMesh.CalculatePath(start.position, end.position, filter, path) || path.status != NavMeshPathStatus.PathComplete)
+            {
+                if (open == NavMesh.AllAreas) return false;
+                filter.areaMask = NavMesh.AllAreas;
+                if (!NavMesh.CalculatePath(start.position, end.position, filter, path) || path.status != NavMeshPathStatus.PathComplete)
+                    return false;
+                blocked = true;
+            }
+            int count = path.GetCornersNonAlloc(walked);
+            for (int i = 1; i < count; i++) length += Vector3.Distance(walked[i - 1], walked[i]);
+            return count > 0;
+        }
+
         // The length of a walk by these corners.
         internal static float Length(List<Vector3> corners)
         {

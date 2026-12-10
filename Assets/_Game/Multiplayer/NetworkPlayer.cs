@@ -95,6 +95,16 @@ namespace HakoOnna.Multiplayer
         private float lastInputAt;
         private Vector2 serverMove;
         private bool jumpQueued, serverJump;
+        // The input goes unreliable (2026-12-04): each packet is the whole input as it is now, so a lost one costs
+        // nothing, where the reliable channel would hold every later one back until it came again (on a lossy campus
+        // network the keys seemed dead). The count numbers the packets (an older one arriving late is dropped); a
+        // jump is a count too, so a lost packet cannot lose it.
+        private ushort inputCount, jumpCount, serverInputCount, serverJumpCount;
+        private bool serverHasInput;
+        // Owner: the input sent last time, sent again with the next one (a lost packet is walked all the same).
+        private Vector2 sentMove;
+        private float sentYaw;
+        private Gait sentGait;
         private readonly NetworkVariable<float> stamina = new(1, NetworkVariableReadPermission.Owner);
         private readonly NetworkVariable<bool> exhausted = new(false, NetworkVariableReadPermission.Owner);
         private float recoveryAt;
@@ -103,6 +113,8 @@ namespace HakoOnna.Multiplayer
 
         public override void OnNetworkSpawn()
         {
+            useGUILayout = false;   // the HUD places everything itself: no layout pass each frame (2026-12-05)
+            InitializeRejoin();   // whose pawn this is, before anything asks (NetworkPlayer.Rejoin.cs)
             ConfigureDimensions();
             controller.enabled = IsServer;
             playerCamera.gameObject.SetActive(IsOwner && !Application.isBatchMode);
@@ -115,6 +127,7 @@ namespace HakoOnna.Multiplayer
             taken = false;
             InitializeEquipment();
             InitializeVisual();
+            BeginPredicting();   // NetworkPlayer.Predict.cs: the owner on a client walks on its own screen at once
             if (IsOwner && !IsServer) RequestSafeStateRpc();
             if (session.TestBox >= 0 && IsOwner)
             {
@@ -153,9 +166,25 @@ namespace HakoOnna.Multiplayer
 
         private void Update()
         {
+            KeepCursor();
             ReadOwnerInput(Application.isFocused && Cursor.lockState == CursorLockMode.Locked);
+            EasePrediction();
             AnimateVisual();
             UpdateHands();
+        }
+
+        // The mouse is the game's whenever nothing on screen needs it. Playtest 2026-12-04: the keys and the mouse
+        // both went dead in a match: the cursor had come free (the safe's panel or a search closed while the window
+        // was in the background, or a notice over the game) and nothing took it back, not even Esc → 继续, which
+        // gives back the cursor as it was. Pages, the safe's panel and a search keep it free; she has her own
+        // (NetworkHider.SetCursor), the dead have SpectatorView's click.
+        private void KeepCursor()
+        {
+            if (!IsSpawned || !IsOwner || Application.isBatchMode || !Application.isFocused) return;
+            if (GameMenu.Open || safePanel || requested >= 0 || !session || session.MatchOver) return;
+            if (Cursor.lockState == CursorLockMode.Locked) return;
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
         }
 
         internal void ReadOwnerInput(bool playing)
@@ -200,6 +229,13 @@ namespace HakoOnna.Multiplayer
                 UpdateExplorerMap(playing ? keyboard : null, playing ? Mouse.current : null);
             }
             else UpdateSearchInput(keyboard, playing);
+            if (Mapping)
+            {
+                // The user, 2026-12-05: WASD moves the open map, not the explorer (NetworkPlayer.Map.cs); a crouch
+                // held stays down.
+                if (playing && keyboard != null && !taken && keyboard[config.crouchKey].isPressed) gait = Gait.Crouch;
+                return;
+            }
             if (requested >= 0 || !playing || safePanel)
                 return;
 
@@ -234,36 +270,43 @@ namespace HakoOnna.Multiplayer
 
             if (IsOwner)
             {
-                SubmitInputRpc(move, yaw, gait, new Vector2(playerCamera.transform.eulerAngles.x, playerCamera.transform.eulerAngles.y), jumpQueued);
+                if (jumpQueued) jumpCount++;
+                inputCount++;
+                PredictStep(inputCount, jumpQueued);   // NetworkPlayer.Predict.cs
+                SubmitInputRpc(inputCount, move, yaw, gait, new Vector2(playerCamera.transform.eulerAngles.x, playerCamera.transform.eulerAngles.y),
+                    jumpCount, sentMove, sentYaw, sentGait, AimEye);
+                sentMove = move;
+                sentYaw = yaw;
+                sentGait = gait;
                 jumpQueued = false;
             }
 
             if (!IsServer)
                 return;
 
-            bool hasInput = searching < 0 && !session.MatchOver && !HeldByHer && Time.unscaledTime - lastInputAt <= .25f;
-            var input = hasInput ? serverMove : Vector2.zero;
-            SetCrouch(hasInput && serverGait == Gait.Crouch && explorer.Role == HakoOnna.Rules.Role.Explorer);
-            var facing = Quaternion.Euler(0, serverYaw, 0);
-            if (searching >= 0)
-                facing = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(-standPoint.forward),
-                    360 * Time.fixedDeltaTime);
-            transform.rotation = facing;
-            var direction = transform.right * input.x + transform.forward * input.y;
-            bool running = !IsCrouched && serverGait == Gait.Run && input.sqrMagnitude > .01f && !exhausted.Value;
-            var speed = (IsCrouched ? config.crouchSpeed : running ? config.RunSpeed : config.WalkSpeed) * ItemSpeed;
-            // Falling (also off a step) pulls harder than rising (GameConfig.fallGravityScale); the jump keeps its height.
-            verticalSpeed = controller.isGrounded ? -2f : verticalSpeed + Physics.gravity.y * Time.fixedDeltaTime *
-                (verticalSpeed > 0f ? 1f : config.FallGravityScale);
-            if (serverJump && !IsCrouched && searching < 0 && controller.isGrounded)
-                verticalSpeed = Mathf.Sqrt(-2 * Physics.gravity.y * config.JumpHeight);
-            serverJump = false;
+            // Every input the owner sent, each walked once and in order (NetworkPlayer.Predict.cs): all that came since
+            // the last fixed step, up to MaxStepsPerTick. None came: the pawn waits for them; only after .25 s without
+            // any (a lost connection, a pawn kept for one) does it take steps of its own, standing still.
+            // The host's own pawn has no network between: one a step, as its inputs come.
             var previous = transform.position;
-            var flags = controller.Move((direction * speed + Vector3.up * verticalSpeed) * Time.fixedDeltaTime);
-            if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0) verticalSpeed = 0;
-            if (running && Vector3.ProjectOnPlane(transform.position - previous, Vector3.up).sqrMagnitude > .000001f)
+            CollisionFlags flags = 0;
+            int steps = 0, runningSteps = 0, most = IsOwner ? 1 : MaxStepsPerTick;
+            while (steps < most && TakeInput())
             {
-                if (!Tireless) stamina.Value = Mathf.Max(0, stamina.Value - Time.fixedDeltaTime / config.SprintSeconds);
+                flags |= WalkStep(true, ref runningSteps);
+                steps++;
+            }
+            bool walked = steps > 0;
+            if (!walked && Time.unscaledTime - lastInputAt > .25f)
+            {
+                flags |= WalkStep(false, ref runningSteps);
+                walked = true;
+            }
+            AckMove(steps > 0);
+            bool running = runningSteps > 0;
+            if (running)
+            {
+                if (!Tireless) stamina.Value = Mathf.Max(0, stamina.Value - runningSteps * Time.fixedDeltaTime / (config.SprintSeconds * (float)Stats.Stamina));
                 exhausted.Value = stamina.Value <= 0;
                 recoveryAt = Time.fixedTime + config.RecoveryDelay;
             }
@@ -276,25 +319,69 @@ namespace HakoOnna.Multiplayer
             TickHold();
             TickGate();
             TickFire();
-            TickHunt(running);
+            TickHunt(runningSteps);
             TickItems();
-            TickFootsteps(transform.position - previous, (flags & CollisionFlags.Below) != 0, running);
+            TickHealth();   // NetworkPlayer.Health.cs
+            // A fixed step that waited for the owner's input took no step: the feet are where they were.
+            if (walked) TickFootsteps(transform.position - previous, (flags & CollisionFlags.Below) != 0, running);
         }
 
-        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void SubmitInputRpc(Vector2 direction, float facingYaw, Gait movement, Vector2 viewAngles, bool jump)
+        // Server: one fixed step of the walk with the input taken (or none: standing still). The same step the
+        // owner's stand-in takes (NetworkPlayer.Predict.cs).
+        private CollisionFlags WalkStep(bool fromInput, ref int runningSteps)
+        {
+            bool hasInput = fromInput && searching < 0 && !session.MatchOver && !HeldByHer;
+            var input = hasInput ? serverMove : Vector2.zero;
+            SetCrouch(hasInput && serverGait == Gait.Crouch && explorer.Role == HakoOnna.Rules.Role.Explorer);
+            var facing = Quaternion.Euler(0, serverYaw, 0);
+            if (searching >= 0)
+                facing = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(-standPoint.forward),
+                    360 * Time.fixedDeltaTime);
+            transform.rotation = facing;
+            var direction = transform.right * input.x + transform.forward * input.y;
+            bool running = !IsCrouched && serverGait == Gait.Run && input.sqrMagnitude > .01f && !exhausted.Value;
+            var before = transform.position;
+            var flags = Step(controller, config, direction, GaitSpeed(IsCrouched, running), ref verticalSpeed,
+                serverJump && !IsCrouched && searching < 0, Time.fixedDeltaTime);
+            serverJump = false;
+            if (running && Vector3.ProjectOnPlane(transform.position - before, Vector3.up).sqrMagnitude > .000001f)
+                runningSteps++;
+            return flags;
+        }
+
+        private const float LampAnglesEvery = 1f / 15f;
+        private float lampAnglesAt;
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner, Delivery = RpcDelivery.Unreliable)]
+        private void SubmitInputRpc(ushort count, Vector2 direction, float facingYaw, Gait movement, Vector2 viewAngles, ushort jumps,
+            Vector2 lastDirection, float lastYaw, Gait lastMovement, Vector3 eye)
         {
             if (!float.IsFinite(direction.x) || !float.IsFinite(direction.y) || !float.IsFinite(facingYaw))
                 return;
-
-            serverMove = Vector2.ClampMagnitude(direction, 1);
+            // Older than one already here (the counts wrap round): it came late.
+            if (serverHasInput && (short)(count - serverInputCount) <= 0)
+                return;
+            // The one before this was lost on the way: it is in this packet too, and is walked first.
+            if (serverHasInput && (ushort)(count - serverInputCount) == 2 && float.IsFinite(lastDirection.x) &&
+                float.IsFinite(lastDirection.y) && float.IsFinite(lastYaw))
+                QueueInput((ushort)(count - 1), Vector2.ClampMagnitude(lastDirection, 1), Mathf.Repeat(lastYaw, 360f), lastMovement, false);
+            ClaimEye(eye);   // NetworkPlayer.Predict.cs: where the owner aims from
+            bool jump = serverHasInput && jumps != serverJumpCount;
+            serverHasInput = true;
+            serverInputCount = count;
+            serverJumpCount = jumps;
+            // The walk takes it in its turn, one a fixed step (NetworkPlayer.Predict.cs).
+            QueueInput(count, Vector2.ClampMagnitude(direction, 1), Mathf.Repeat(facingYaw, 360f), movement, jump);
             // The view's angles go to everyone while the flashlight is on, and while the shotgun is in hand (it aims
             // with them on the others' screens, NetworkPlayer.Hands.cs).
-            if ((lampOn.Value || HoldsShotgun) && float.IsFinite(viewAngles.x) && float.IsFinite(viewAngles.y))
+            // At most 15 times a second (2026-12-05, the network round): the others' screens ease the beam between.
+            if ((lampOn.Value || HoldsShotgun) && float.IsFinite(viewAngles.x) && float.IsFinite(viewAngles.y) &&
+                Time.unscaledTime - lampAnglesAt >= LampAnglesEvery)
+            {
+                lampAnglesAt = Time.unscaledTime;
                 lampAngles.Value = viewAngles;
-            serverYaw = Mathf.Repeat(facingYaw, 360f);
-            serverGait = movement;
-            serverJump |= jump && searching < 0;
+            }
+            ShareLook(viewAngles.x);   // NetworkPlayer.Peeked.cs: her peek needs the pitch at all times (2026-12-04)
             lastInputAt = Time.unscaledTime;
         }
 
@@ -387,6 +474,8 @@ namespace HakoOnna.Multiplayer
             if (Mapping) ShowExplorerMap(false);
             if (mapCamera) Destroy(mapCamera.gameObject);
             ReleaseMinimap();   // NetworkPlayer.Minimap.cs
+            ReleaseRejoin();
+            EndPredicting();
             grabFace = null;
             blackUntil = 0;
             if (afterGrabLight) Destroy(afterGrabLight.gameObject);

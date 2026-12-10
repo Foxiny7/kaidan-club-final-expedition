@@ -11,7 +11,7 @@ namespace HakoOnna.Multiplayer
     // MatchRules.Items.cs, the explorer's side NetworkPlayer.Items.cs): the talisman on her container, the oil lamps,
     // the traps on the floor, and which routes' tasks are open. The server decides; HouseEvents tell the clients,
     // which only show it.
-    // Not here yet: a client joining mid-match is not sent this state (as with the remains route).
+    // A player who comes back after a lost connection is sent this state as it stands (LocalSession.Rejoin.cs).
     public sealed partial class LocalSession
     {
         private const string TrapMessage = "Hako/Trap";
@@ -44,7 +44,13 @@ namespace HakoOnna.Multiplayer
         internal bool RouteIsVoid(Ending route) => route >= Ending.Escape && route <= Ending.Kill && routeVoid[(int)route - 1];
 
         // Server, as a match's rules are made (SetUpMatch): the items' numbers from the config.
-        private void SetUpItems() => Rules.Items = Config.ToItemSettings();
+        private void SetUpItems()
+        {
+            Rules.Items = Config.ToItemSettings();
+            Rules.DetectorSeconds = Config.detectorChargeSeconds;   // MatchRules.Detector.cs
+            Rules.FirewoodPerMatch = Config.firewoodPerMatch;        // MatchRules.Routes.cs
+            Rules.BurnSeconds = Config.burnSeconds;
+        }
 
         // StartSession, once the network runs (from ListenToLoot).
         private void ListenToItems() =>
@@ -53,6 +59,7 @@ namespace HakoOnna.Multiplayer
         // A new match, on every machine (from ResetLoot): no talisman, no traps, every lamp out, no route open.
         private void ResetItems()
         {
+            ResetBoxHolds();
             SealedBox = -1;
             if (sealPaper) Destroy(sealPaper.gameObject);
             sealPaper = null;
@@ -157,6 +164,7 @@ namespace HakoOnna.Multiplayer
             TickTraps(phase);
             if (++itemTicks % 25 == 0) OpenRoutes();
             if (itemTicks % 50 == 0) VoidRoutes();
+            TickBoxHolds();
         }
 
         // Rework 2.1, 2.2, 2.6: a route whose things are gone is void, for good. Only in matches that placed things.
@@ -170,8 +178,9 @@ namespace HakoOnna.Multiplayer
             int Loose(ItemKind kind) => looseItems.TryGetValue(kind, out int lying) ? lying : 0;
             // The gate route: the key was taken out of the safe and nobody has it any more, with the gate still locked.
             bool gateVoid = Gate && !Gate.Unlocked && Safe && Safe.KeyTaken && Rules.CountInHouse(ItemKind.GateKey) + Loose(ItemKind.GateKey) == 0;
-            // The remains route: the well is in the main garden; with both its doors still locked it takes a garden key.
-            bool gardenShut = Doors != null && System.Array.TrueForAll(GardenDoors, name => DoorIndex(name) is int door && door >= 0 && Doors[door].Locked);
+            // The remains route: the well is in the main garden; with both its doors still locked it takes a garden key
+            // (the east engawa's north door opens on the back yard, not the garden: not counted).
+            bool gardenShut = Doors != null && System.Array.TrueForAll(MainGardenDoors, name => DoorIndex(name) is int door && door >= 0 && Doors[door].Locked);
             for (var route = Ending.Escape; route <= Ending.Kill; route++)
                 if (!routeVoid[(int)route - 1] && Rules.RouteVoid(route, Loose, gateVoid, gardenShut)) Tell(HouseEvent.RouteVoided, (int)route);
         }
@@ -206,8 +215,8 @@ namespace HakoOnna.Multiplayer
             if (!routeOpen[0] && Safe)
             {
                 var safe = Safe.transform.position;
-                foreach (var peer in manager.ConnectedClientsList)
-                    if (peer.PlayerObject && peer.PlayerObject.TryGetComponent<NetworkPlayer>(out var pawn) && pawn.CanBeGrabbed &&
+                foreach (var pawn in NetworkPlayer.All)
+                    if (pawn && pawn.CanBeGrabbed &&
                         Vector3.Distance(pawn.transform.position, safe) <= Config.taskSafeRange + 1f &&
                         Mathf.Abs(pawn.transform.position.y - safe.y) < 2f)
                     {
@@ -249,13 +258,13 @@ namespace HakoOnna.Multiplayer
         {
             int seat = -1;
             float best = float.MaxValue;
-            foreach (var peer in manager.ConnectedClientsList)
+            foreach (var pawn in NetworkPlayer.All)   // also one whose connection is lost (NetworkPlayer.Rejoin.cs)
             {
-                if (!peer.PlayerObject || !peer.PlayerObject.TryGetComponent<NetworkPlayer>(out var pawn) || !pawn.CanBeGrabbed) continue;
+                if (!pawn || !pawn.CanBeGrabbed) continue;
                 float far = Vector3.Distance(pawn.transform.position, hers);
                 if (far >= best) continue;
                 best = far;
-                seat = CharacterFor(pawn.OwnerClientId);
+                seat = CharacterFor(pawn.MatchId);
             }
             return seat;
         }
@@ -263,22 +272,42 @@ namespace HakoOnna.Multiplayer
         // Nobody opens a sealed container: whoever was working at it is pushed off.
         internal void PushOff(int box)
         {
-            foreach (var peer in manager.ConnectedClientsList)
-                if (peer.PlayerObject && peer.PlayerObject.TryGetComponent<NetworkPlayer>(out var pawn)) pawn.PushedOff(box);
+            foreach (var pawn in NetworkPlayer.All.ToArray())
+                if (pawn && pawn.IsSpawned) pawn.PushedOff(box);
         }
 
-        // The metal detector (rework 7.6): one of the box keys still lying on its spot, kept until someone takes it.
-        internal ulong SpotKey(ulong current)
+        private readonly List<ulong> detectorKeys = new List<ulong>();
+        private readonly List<double> detectorFar = new List<double>();
+
+        // The metal detector (rework 7.6; the user, 2026-12-04: “金属探测仪 改成最近的钥匙”, it was a random one): of the
+        // keys lying loose in the house, the one nearest to `from` in a straight line (a ground item's network id; 0:
+        // there is none). Box keys, room keys and garden keys (the user, 2026-12-06: “现在也能探测房间钥匙和户外钥匙”;
+        // before, box keys only); not the gate key, whose gate is a task point already.
+        internal ulong NearestKey(Vector3 from)
         {
-            ulong chosen = 0;
-            int seen = 0;
+            detectorKeys.Clear();
+            detectorFar.Clear();
             foreach (var key in spawnedKeys)
             {
-                if (!key || !key.IsSpawned || !key.TryGetComponent<GroundItem>(out var item) || item.Kind.Value != ItemKind.BoxKey) continue;
-                if (key.NetworkObjectId == current) return current;
-                if (ItemRandom.Next(++seen) == 0) chosen = key.NetworkObjectId;
+                if (!key || !key.IsSpawned || !key.TryGetComponent<GroundItem>(out var item) || !Detectable(item.Kind.Value)) continue;
+                detectorKeys.Add(key.NetworkObjectId);
+                detectorFar.Add(Vector3.Distance(key.transform.position, from));
             }
-            return chosen;
+            int nearest = MatchRules.Nearest(detectorFar);
+            return nearest < 0 ? 0 : detectorKeys[nearest];
+        }
+
+        private static bool Detectable(ItemKind kind) =>
+            kind == ItemKind.BoxKey || kind == ItemKind.RoomKey || kind == ItemKind.GardenKey;
+
+        // A screen that joined after diaries were read (NetworkPlayer.Safe.cs, the safe's snapshot): what the team
+        // knows about the safe's code, so that its panel shows the same as everyone's (2026-12-04).
+        internal void KnowSafeClues(int[] ruledOutDigits, int largestPlace)
+        {
+            if (manager.IsServer) return;
+            if (ruledOutDigits != null)
+                foreach (int digit in ruledOutDigits) ApplyRemainsEvent(HouseEvent.DigitRuledOut, digit);
+            if (largestPlace > 0) ApplyRemainsEvent(HouseEvent.LargestPlaceKnown, largestPlace);
         }
 
         // ---------------------------------------------------------------- the traps (rework 7.12)
@@ -344,32 +373,20 @@ namespace HakoOnna.Multiplayer
             foreach (var collider in trap.Model.GetComponentsInChildren<Collider>()) collider.enabled = false;
         }
 
-        // Whoever steps in an open trap is slowed, an explorer who is not crouching or her on a hunt; the trap is
-        // spent either way.
+        // Only she sets an open trap off now (the user, 2026-12-05: “捕兽夹改成只对郁子生效”): on a hunt, coming out or on
+        // her way back. Explorers walk over them. The trap is spent once it has caught her.
         private void TickTraps(HuntPhase phase)
         {
+            if (!(phase == HuntPhase.Emerging || phase == HuntPhase.Hunting || phase == HuntPhase.Returning) || !Hunt || !Hunt.Out)
+                return;
             for (int i = 0; i < traps.Count; i++)
             {
                 var trap = traps[i];
                 if (trap == null || trap.Sprung) continue;
-                bool caught = false;
-                foreach (var peer in manager.ConnectedClientsList)
-                    if (peer.PlayerObject && peer.PlayerObject.TryGetComponent<NetworkPlayer>(out var pawn) && pawn.StepsIn(trap.At, Config.trapRadius))
-                    {
-                        pawn.Snare();
-                        caught = true;
-                        break;
-                    }
-                if (!caught && phase == HuntPhase.Hunting && Hunt && Hunt.Out)
-                {
-                    var from = Hunt.ServerPosition - trap.At;
-                    if (Mathf.Abs(from.y) < .8f && new Vector2(from.x, from.z).magnitude <= Config.trapRadius + .2f)
-                    {
-                        Rules.SnareHer();
-                        caught = true;
-                    }
-                }
-                if (caught) Tell(HouseEvent.TrapSprung, i);
+                var from = Hunt.ServerPosition - trap.At;
+                if (Mathf.Abs(from.y) >= .8f || new Vector2(from.x, from.z).magnitude > Config.trapRadius + .2f) continue;
+                Rules.SnareHer();
+                Tell(HouseEvent.TrapSprung, i);
             }
         }
     }

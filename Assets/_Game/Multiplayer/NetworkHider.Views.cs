@@ -16,10 +16,26 @@ namespace HakoOnna.Multiplayer
         // How far the mouse moves, in pixels, before the crosshair takes over from the box a number key chose.
         private const float StickyPixels = 12f;
 
-        // The rooms on the bottom bar (HiderRoutes.ReachableRooms), what goes before each name, and at the bar's right end
-        // the way to each other part of the house: where it leads and the crossing box to go by. Worked out per container.
-        private readonly List<int> neighbours = new();
+        // The number keys' rooms, nine to a page (the mouse wheel turns it).
+        private const int PerPage = 9;
+        // The bottom bar (OnGUI): its top line this far above the screen's foot, and the room rows under it.
+        internal const float BarTop = 210f;
+        private const float RowHigh = 32f;
+        private static readonly int[] BarAreas = { HouseGraph.GroundFloor, HouseGraph.UpperFloor, HouseGraph.Storehouse };
+        private static readonly string[] AreaLabels = { "hider.rowGround", "hider.rowUpper", "hider.rowKura" };
+        private static readonly Color Grey = new Color(.62f, .62f, .62f);
+
+        // The rooms on the bottom bar in the order of their keys (HiderRoutes.ViewRooms; the user, 2026-12-04:
+        // “同时开启所有有容器地方的视角（1,9），不可以移动的话就不高亮了，特别标注能上下楼和去土居的容器所在房间”): every
+        // other room that holds containers, the first `within` of them one transfer away. Before each name the arrows of
+        // the crossings that room holds (also before her own room's, `homeBadge`), and at the right end of the bar's top
+        // line the way to each other part of the house: where it leads and the crossing box to go by. Worked out per container.
+        private readonly List<int> ways = new();
         private readonly List<string> badges = new();
+        private string homeBadge = "";
+        private int within, page;
+        private float pageTurnedAt;
+        private int Pages => Mathf.Max(1, (ways.Count + PerPage - 1) / PerPage);
         private readonly List<(int area, int gate)> exits = new();
         private readonly List<int> areas = new(), leads = new();
         private readonly HashSet<NetworkPlayer> hiddenOwners = new();
@@ -57,39 +73,48 @@ namespace HakoOnna.Multiplayer
             HideExplorers(false);
             room = held = -1;
             sticky = false;
-            Graph.ReachableRooms(next, neighbours);
             Plan(next);
         }
 
-        // Once per container: what goes before each room on the bar, and the chips at its right end, one for each other
+        // Once per container: the rooms on the bar and what goes before each name, and the chips, one for each other
         // part of the house with the nearest crossing box towards it (the user, 2026-12-03). In that box itself there is
-        // no chip: the far end is one of the rooms on the bar then. A room beside hers that brings her closer to a chip's
-        // box gets the chip's arrow.
+        // no chip: the far end is one of the rooms she can go to then.
+        // The arrows changed their meaning on 2026-12-04: a room carries the arrows of the crossings it holds, whether she
+        // can go there or not. (Until then a room beside hers carried a chip's arrow when it brought her closer to the
+        // chip's box; one sign cannot say both, and every room is on the bar now, the nearer ones first.)
         private void Plan(int box)
         {
-            int count = Graph.containers.Length, home = Graph.RoomOf(box), area = Graph.AreaOf(box);
+            int count = Graph.containers.Length;
             if (steps == null || steps.Length != count) { steps = new int[count]; toward = new int[count]; }
             Graph.Transfers(box, steps);
+            within = Graph.ViewRooms(box, steps, ways);
+            page = 0;
             badges.Clear();
+            foreach (int n in ways) badges.Add(Badge(n));
+            homeBadge = Badge(Graph.RoomOf(box));
             exits.Clear();
-            foreach (int n in neighbours)
-                badges.Add(Link(home, n) == HouseGraph.LinkKind.Wall ? "" : Arrow(area, AreaOfRoom(n)));
             Graph.AreasAcross(box, areas);
             foreach (int there in areas)
             {
                 int gate = Graph.NearestGate(box, there, steps);
-                if (gate < 0 || gate == box) continue;
-                exits.Add((there, gate));
-                Graph.Transfers(gate, toward);
-                for (int i = 0; i < neighbours.Count; i++)
-                {
-                    if (Link(home, neighbours[i]) != HouseGraph.LinkKind.Wall) continue;
-                    int best = int.MaxValue;
-                    for (int j = 0; j < count; j++)
-                        if (Graph.RoomOf(j) == neighbours[i] && toward[j] >= 0 && Graph.CanTransfer(box, j)) best = Mathf.Min(best, toward[j]);
-                    if (best < toward[box]) badges[i] += Arrow(area, there);
-                }
+                if (gate >= 0 && gate != box) exits.Add((there, gate));
             }
+        }
+
+        // The arrows of the crossings a room holds: where each leads from there ("" for a room without one).
+        private string Badge(int r)
+        {
+            Graph.RoomLeads(r, leads);
+            string arrows = "";
+            foreach (int area in leads) arrows += Arrow(AreaOfRoom(r), area);
+            return arrows;
+        }
+
+        // Is `targetRoom` one transfer away (whether or not its box is free just now)?
+        private bool Reaches(int targetRoom)
+        {
+            int at = ways.IndexOf(targetRoom);
+            return at >= 0 && at < within;
         }
 
         private int AreaOfRoom(int r) =>
@@ -114,12 +139,6 @@ namespace HakoOnna.Multiplayer
             _ => leads ? "hider.leadsDown" : "hider.toDown",
         });
 
-        private HouseGraph.LinkKind Link(int a, int b)
-        {
-            Graph.TryGetLink(a,b,out var kind);
-            return kind;
-        }
-
         private void HideExplorers(bool hide)
         {
             if (!hide)
@@ -132,7 +151,7 @@ namespace HakoOnna.Multiplayer
             // Every frame, not once per explorer: what an explorer takes into the hands or puts on the back while the view
             // is open is made then (NetworkPlayer.Hands.cs), and would float in the room on its own.
             foreach (var obj in NetworkManager.SpawnManager.SpawnedObjectsList)
-                if (obj.IsPlayerObject && obj.TryGetComponent<NetworkPlayer>(out var explorer))
+                if (obj.TryGetComponent<NetworkPlayer>(out var explorer))
                 {
                     hiddenOwners.Add(explorer);
                     explorer.GetComponentsInChildren(true, scannedParts);
@@ -163,22 +182,31 @@ namespace HakoOnna.Multiplayer
 #else
             bool watched = Application.isFocused;
 #endif
-            if (!watched || kb == null || mouse == null) { held = -1; return; }
+            if (!watched || kb == null || mouse == null) { held = -1; EndPeek(false); return; }
             // Esc opens the pause menu (GameMenu) over her view; while it is up the keys are the menu's.
-            if (kb.escapeKey.wasPressedThisFrame && !GameMenu.TakesEscape) { held = -1; GameMenu.Pause(SetCursor); return; }
-            if (GameMenu.Open) { held = -1; return; }
-            if (UpdateHunt(kb, mouse)) return;
+            if (kb.escapeKey.wasPressedThisFrame && !GameMenu.TakesEscape) { held = -1; EndPeek(false); GameMenu.Pause(SetCursor); return; }
+            if (GameMenu.Open) { held = -1; EndPeek(false); return; }
+            if (UpdateHunt(kb, mouse))
+            {
+                EndPeek(true);
+                return;
+            }
+            // The peek's charge and mark (NetworkHider.Peek.cs): nothing else is held up by it.
+            UpdatePeek(kb);
             if (kb.tabKey.wasPressedThisFrame) ShowMap(!Mapping);
-            for (int i = 0; i < neighbours.Count && i < 9; i++)
+            // The number keys: the rooms of the page that is up. On the map the wheel is the zoom, the page stays.
+            if (!Mapping) TurnPage(mouse.scroll.ReadValue().y);
+            for (int i = 0; i < PerPage && page * PerPage + i < ways.Count; i++)
             {
                 var key = kb[(Key)((int)Key.Digit1 + i)];
-                int n = neighbours[i];
+                int n = ways[page * PerPage + i];
                 if (key.wasPressedThisFrame) { held = n; pressedAt = Time.unscaledTime; }
                 if (held != n) continue;
                 if (session.Config.quickHopEnabled && key.isPressed && Time.unscaledTime - pressedAt >= session.Config.quickHopHoldSeconds)
                 {
                     Available(n,out int nearest);
-                    Request(nearest);
+                    if (nearest >= 0 || Reaches(n)) Request(nearest);
+                    else feedback = "hider.notAdjacent";
                     held = -1;
                 }
                 else if (key.wasReleasedThisFrame) { LookInto(n); held = -1; }
@@ -198,10 +226,23 @@ namespace HakoOnna.Multiplayer
                 int target = sight.Pick(new Vector2(Screen.width,Screen.height) * .5f, Screen.height * SnapShare);
                 if (target != hovered) { sight.Aim(Current,hovered,target); hovered = target; feedback = ""; }
             }
-            if (kb.eKey.wasPressedThisFrame && hovered >= 0) Request(hovered);
+            if (!kb.eKey.wasPressedThisFrame) return;
+            if (hovered >= 0) Request(hovered);
+            // A room she can only look into (2026-12-04): nothing there is highlighted, and E says why.
+            else if (room >= 0 && room != Home && !Reaches(room)) feedback = "hider.notAdjacent";
         }
 
-        // Free boxes in a room that one transfer reaches, and the nearest of them.
+        // The mouse wheel: the next nine rooms on the number keys (down), or the nine before (up), round and round.
+        private void TurnPage(float wheel)
+        {
+            if (Pages < 2 || Mathf.Abs(wheel) < .01f || Time.unscaledTime - pageTurnedAt < .15f) return;
+            pageTurnedAt = Time.unscaledTime;
+            page = (page + (wheel < 0f ? 1 : Pages - 1)) % Pages;
+            held = -1;
+        }
+
+        // Free boxes in a room that one transfer reaches, and the nearest of them. In her own room any of the others; in
+        // a room beside hers at most one, the box nearest to her own (HouseGraph.CanTransfer, 2026-12-04).
         private int Available(int targetRoom, out int nearest)
         {
             nearest = -1;
@@ -230,7 +271,8 @@ namespace HakoOnna.Multiplayer
         }
 
         // A number key (the user, 2026-12-03, option A): the room's view with the free box there nearest her already
-        // chosen, so E takes her there. Moving the mouse hands the choice back to the crosshair.
+        // chosen, so E takes her there. Moving the mouse hands the choice back to the crosshair. Since 2026-12-04 the
+        // keys open every room that holds containers: in one she cannot go to, nothing is chosen or highlighted.
         private void LookInto(int target)
         {
             EnterRoom(target);
@@ -246,7 +288,7 @@ namespace HakoOnna.Multiplayer
 
         internal void EnterRoom(int target)
         {
-            if (target != Home && !neighbours.Contains(target)) return;
+            if (target != Home && !ways.Contains(target)) return;
             if (Mapping) ShowMap(false);
             var info = Graph.rooms[target];
             bool stairs = info.floor != Graph.rooms[room < 0 ? Home : room].floor;
@@ -356,7 +398,8 @@ namespace HakoOnna.Multiplayer
                 var marker = Map.containerMarkers[i];
                 if (!marker.gameObject.activeInHierarchy) continue;
                 bool reachable = Graph.CanTransfer(Current,i) && !busy.Contains(i);
-                Map.Tint(i,i == Current ? Color.red : !reachable ? Color.gray :
+                // As in her sight: a crossing box she can go to is the blue one, on her side as over there.
+                Map.Tint(i,i == Current ? Color.red : !reachable ? Color.gray : Graph.IsGate(i) ? Color.cyan :
                     Graph.TransferKind(Current,i) switch { 0 => Color.yellow, 1 => Color.green, _ => Color.cyan });
                 if (marker.bounds.IntersectRay(ray,out float d) && d < nearest) { nearest = d; hovered = i; }
             }
@@ -373,12 +416,47 @@ namespace HakoOnna.Multiplayer
             }
         }
 
-        // For a box out of reach on the map: the room (her own, or one on the bar) holding a box she can go to that is a
-        // transfer closer to it. Its name lights up on the map for a second.
+        // A padlock over each locked container (the user, 2026-12-05: “郁子的视角和地图上要标注上锁的容器”): in her view
+        // the ones in the room she looks into and the ones she could go to; on the map every one shown. Every client
+        // knows which are locked (ContainerVisual.IsLocked: the padlock hangs on it for all to see).
+        private const float LockMarkRange = 26f;
+
+        private void DrawLocks(bool onMap)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            int looking = room >= 0 ? room : Home;
+            var colour = new Color(1f, .84f, .42f, .95f);
+            for (int i = 0; i < session.Containers.Length; i++)
+            {
+                var box = session.Containers[i];
+                if (!box || !box.IsLocked) continue;
+                Vector2 pixel;
+                if (onMap)
+                {
+                    if (i >= Map.containerMarkers.Length || !Map.containerMarkers[i] || !Map.containerMarkers[i].gameObject.activeInHierarchy) continue;
+                    var bounds = Map.containerMarkers[i].bounds;
+                    var point = mapCamera.WorldToScreenPoint(bounds.center + Vector3.up * (bounds.extents.y + .25f));
+                    if (point.z <= 0) continue;
+                    pixel = new Vector2(point.x, Screen.height - point.y);
+                }
+                else
+                {
+                    if (Graph.RoomOf(i) != looking && !Graph.CanTransfer(Current, i)) continue;
+                    if ((sight.Centre(i) - view.position).sqrMagnitude > LockMarkRange * LockMarkRange) continue;
+                    if (!sight.OnScreen(i, out pixel)) continue;
+                    pixel.y -= HudSkin.Px(14);
+                }
+                HudSkin.Padlock(pixel, HudSkin.Px(onMap ? 16 : 20), colour);
+            }
+        }
+
+        // For a box out of reach on the map: the room (her own, or one she can go to) holding a box she can go to that is
+        // a transfer closer to it. Its name lights up on the map for a second. Counted towards the box: since 2026-12-04
+        // the way there and the way back are not the same.
         private int Toward(int target)
         {
             if (toward == null || toward.Length != Graph.containers.Length) toward = new int[Graph.containers.Length];
-            Graph.Transfers(target, toward);
+            Graph.TransfersTo(target, toward);
             int best = -1, fewest = toward[Current];
             for (int j = 0; j < Graph.containers.Length; j++)
                 if (toward[j] >= 0 && toward[j] < fewest && Graph.CanTransfer(Current,j))
@@ -389,12 +467,23 @@ namespace HakoOnna.Multiplayer
             return best;
         }
 
-        // A room across the stairs or the yard: only its crossing box is in reach, so the bar names that box.
-        private string GateName(int targetRoom)
+        // In the room she looks at (her own from her container): a crossing box says where it leads, whether or not she
+        // can go to it from here 【建议】. The chosen one says so under the crosshair already (DrawChoice).
+        private void DrawGates()
         {
+            int shown = room >= 0 ? room : Home;
             for (int i = 0; i < Graph.containers.Length; i++)
-                if (Graph.RoomOf(i) == targetRoom && Graph.CanTransfer(Current,i)) return UiText.Box(Graph, i);
-            return UiText.Room(Graph, targetRoom);
+            {
+                if (i == Current || i == hovered || Graph.RoomOf(i) != shown || !Graph.IsGate(i) || !sight.OnScreen(i, out var pixel)) continue;
+                Graph.GateLeads(i, leads);
+                string words = "";
+                foreach (int area in leads)
+                    words += (words.Length > 0 ? "　" : "") + Arrow(Graph.AreaOf(i), area) + " " + Towards(Graph.AreaOf(i), area, true);
+                var size = HudSkin.Size(words, 18f);
+                var plate = new Rect(pixel.x - size.x / 2 - HudSkin.Px(10), pixel.y - size.y - HudSkin.Px(14), size.x + HudSkin.Px(20), size.y + HudSkin.Px(6));
+                HudSkin.Bar(plate, HudSkin.Faded(HudSkin.Ink, .6f));
+                HudSkin.Text(plate, words, 18f, GhostSight.Crossing);
+            }
         }
 
         // Under the crosshair: the chosen box (room, kind, metres; a crossing box also says where it leads, a box over
@@ -438,6 +527,7 @@ namespace HakoOnna.Multiplayer
             if (DrawHunt()) return;
             if (Mapping)
             {
+                DrawLocks(true);
                 for (int i = 0; i < Map.roomAnchors.Length; i++)
                 {
                     var anchor = Map.roomAnchors[i];
@@ -453,17 +543,22 @@ namespace HakoOnna.Multiplayer
             {
                 sight.DrawPeriphery();
                 sight.DrawMarkers(Current,hovered);
+                if (blend == null) DrawGates();
+                if (blend == null) DrawLocks(false);
                 HudSkin.Aim(hovered >= 0);
                 DrawChoice();
             }
-            // Black and dark red, along the bottom (UI proposal 5.2): where she is, then the rooms she can go to with their
-            // keys and, at the right end, the way to each other part of the house; then the keys. No box: the picture
-            // darkens towards the bottom edge.
-            float left = HudSkin.Px(56), wide = Screen.width - left * 2, top = Screen.height - HudSkin.Px(150);
-            HudSkin.Fall(new Rect(0, Screen.height - HudSkin.Px(250), Screen.width, HudSkin.Px(250)), .9f);
-            string here = UiText.Room(Graph, Home) + "  (" + Available(Home,out _) + ")";
+            DrawPeek();   // the peek's ring and mark, over any view (NetworkHider.Peek.cs)
+            // Black and dark red, along the bottom (UI proposal 5.2). The top line: where she is, what she was just told,
+            // and at its right end the way to each other part of the house. Under the rule: every other room that holds
+            // containers with its key, nine to a page, in three rows (BarTop); then the keys. No box: the picture darkens
+            // towards the bottom edge.
+            float left = HudSkin.Px(56), wide = Screen.width - left * 2, top = Screen.height - HudSkin.Px(BarTop);
+            float space = HudSkin.Px(40);
+            HudSkin.Fall(new Rect(0, Screen.height - HudSkin.Px(BarTop + 100), Screen.width, HudSkin.Px(BarTop + 100)), .9f);
+            string here = homeBadge + UiText.Room(Graph, Home) + "  (" + Available(Home,out _) + ")";
             var row = new Rect(left, top, wide, HudSkin.Px(40));
-            HudSkin.Text(row, here, 28f, HudSkin.Paper, TextAnchor.MiddleLeft);
+            HudSkin.Text(row, here, 28f, homeBadge.Length > 0 ? GhostSight.Crossing : HudSkin.Paper, TextAnchor.MiddleLeft);
             row.x += HudSkin.Size(here, 28f).x + HudSkin.Px(36);
             if (feedback.Length > 0)
             {
@@ -480,57 +575,80 @@ namespace HakoOnna.Multiplayer
             }
             // The countdown sits under the crosshair (DrawChoice); the map has no crosshair, so there it stays on this line.
             if (recovering && Mapping)
-                HudSkin.Text(row, GameText.Get("hider.recovering", readyAt.Value - NetworkManager.ServerTime.Time), 20f,
-                    HudSkin.Faded(HudSkin.Paper, .7f), TextAnchor.MiddleLeft);
+            {
+                string wait = GameText.Get("hider.recovering", readyAt.Value - NetworkManager.ServerTime.Time);
+                HudSkin.Text(row, wait, 20f, HudSkin.Faded(HudSkin.Paper, .7f), TextAnchor.MiddleLeft);
+                row.x += HudSkin.Size(wait, 20f).x + HudSkin.Px(36);
+            }
+            // The chips from the right end inwards, quieter than the rooms: no key, they say which box to go by. (They
+            // were on the rooms' line until 2026-12-04; that line now holds nine rooms and the page.) The line's own
+            // words come first: a chip that would run into them is left out.
+            float end = left + wide;
+            for (int i = exits.Count - 1; i >= 0; i--)
+            {
+                string chip = GameText.Get("hider.via", Towards(Graph.AreaOf(Current), exits[i].area, false), UiText.Box(Graph, exits[i].gate));
+                float width = HudSkin.Size(chip, 20f).x;
+                end -= width;
+                if (end < row.x) break;
+                HudSkin.Text(new Rect(end, top, width + HudSkin.Px(8), row.height), chip, 20f,
+                    HudSkin.Faded(GhostSight.Crossing, .8f), TextAnchor.MiddleLeft);
+                end -= space;
+            }
             float rule = top + HudSkin.Px(46);
             HudSkin.Bar(new Rect(left, rule, wide, HudSkin.Px(1)), HudSkin.Faded(HudSkin.Paper, .16f));
             if (recovering)
                 HudSkin.Bar(new Rect(left, rule - HudSkin.Px(1), wide * (1f - Mathf.Clamp01((float)((readyAt.Value - NetworkManager.ServerTime.Time) /
-                    session.Config.ToRulesSettings().TransferCooldownSeconds))), HudSkin.Px(3)), HudSkin.Red);
+                    Mathf.Max(.1f, readyLength.Value)))), HudSkin.Px(3)), HudSkin.Red);
 
-            var ways = new string[neighbours.Count];
-            var chips = new string[exits.Count];
-            float all = 0f, space = HudSkin.Px(40), key = HudSkin.Px(24);
-            for (int i = 0; i < neighbours.Count; i++)
+            // The page that is up, in three rows: the ground floor, upstairs, the storehouse (the user, 2026-12-05:
+            // “房间列表分成三行，一楼、二楼、土仓，能转移的房间在前面并高亮，其他的灰色”). The keys go to the rooms one
+            // transfer away first (ViewRooms), so in each row those come first, in full; the rooms she can only look
+            // into follow, grey. A room that holds a crossing box is in the crossing's colour with its arrows. The room
+            // she is looking into is underlined. At the right end of the first row: the page and the wheel that turns it.
+            int first = page * PerPage, last = Mathf.Min(ways.Count, first + PerPage);
+            float key = HudSkin.Px(24), rowHigh = HudSkin.Px(RowHigh), label = HudSkin.Px(74);
+            string paged = Pages > 1 ? GameText.Get("hider.page", page + 1, Pages) : "";
+            float pagedWide = paged.Length > 0 ? HudSkin.KeysWidth(paged, 17f, HudSkin.Face.Sans) + space : 0f;
+            for (int line = 0; line < BarAreas.Length; line++)
             {
-                int n = neighbours[i];
-                ways[i] = Link(Home,n) == HouseGraph.LinkKind.Wall
-                    ? $"{badges[i]}{UiText.Room(Graph, n)} ({Available(n,out _)})"
-                    : badges[i] + GateName(n);
-                all += key + HudSkin.Size(ways[i], 22f).x + space;
+                int area = BarAreas[line];
+                row = new Rect(left, rule + HudSkin.Px(8) + rowHigh * line, wide, rowHigh);
+                HudSkin.Text(new Rect(left, row.y, label, row.height), GameText.Get(AreaLabels[line]), 17f,
+                    HudSkin.Faded(HudSkin.Paper, area == Graph.AreaOf(Current) ? .75f : .45f), TextAnchor.MiddleLeft, HudSkin.Face.Sans);
+                float all = 0f, span = wide - label - (line == 0 ? pagedWide : 0f);
+                for (int i = first; i < last; i++)
+                    if (AreaOfRoom(ways[i]) == area) all += key + HudSkin.Size(badges[i] + UiText.Room(Graph, ways[i]), 21f).x + space;
+                // All of this row's rooms on the page on one line: set smaller when there are many.
+                float fit = all > span ? span / all : 1f, at = left + label;
+                bool any = false;
+                for (int i = first; i < last; i++)
+                {
+                    int n = ways[i];
+                    if (AreaOfRoom(n) != area) continue;
+                    any = true;
+                    string name = badges[i] + UiText.Room(Graph, n);
+                    bool reach = i < within, open = reach && !recovering && Available(n, out _) > 0;
+                    var colour = badges[i].Length > 0 ? GhostSight.Crossing : HudSkin.Paper;
+                    float named = HudSkin.Size(name, 21f).x;
+                    HudSkin.Text(new Rect(at, row.y, key, row.height), (i - first + 1).ToString(), 19f * fit,
+                        HudSkin.Faded(HudSkin.Pale, open ? 1f : reach ? .55f : .3f), TextAnchor.MiddleLeft, HudSkin.Face.Mono);
+                    HudSkin.Text(new Rect(at + key * fit, row.y, wide, row.height), name, 21f * fit,
+                        reach ? HudSkin.Faded(colour, open ? 1f : .55f) : HudSkin.Faded(Grey, .55f), TextAnchor.MiddleLeft);
+                    if (n == room)
+                        HudSkin.Bar(new Rect(at + key * fit, row.yMax - HudSkin.Px(4), named * fit, HudSkin.Px(2)), HudSkin.Faded(colour, .8f));
+                    at += (key + named + space) * fit;
+                }
+                if (!any)
+                    HudSkin.Text(new Rect(at, row.y, wide, row.height), "—", 18f, HudSkin.Faded(Grey, .35f), TextAnchor.MiddleLeft);
             }
-            for (int i = 0; i < exits.Count; i++)
-            {
-                chips[i] = GameText.Get("hider.via", Towards(Graph.AreaOf(Current), exits[i].area, false), UiText.Box(Graph, exits[i].gate));
-                all += HudSkin.Size(chips[i], 20f).x + space;
-            }
-            // All of them on one line: set smaller when there are many.
-            float fit = all > wide ? wide / all : 1f, at = left;
-            row = new Rect(left, rule + HudSkin.Px(10), wide, HudSkin.Px(38));
-            for (int i = 0; i < neighbours.Count; i++)
-            {
-                int n = neighbours[i];
-                bool shut = Available(n,out _) == 0 || recovering;
-                var colour = Link(Home,n) == HouseGraph.LinkKind.Wall ? HudSkin.Paper : HudSkin.Pale;
-                HudSkin.Text(new Rect(at, row.y, key, row.height), (i + 1).ToString(), 20f * fit,
-                    HudSkin.Faded(HudSkin.Pale, shut ? .4f : 1f), TextAnchor.MiddleLeft, HudSkin.Face.Mono);
-                HudSkin.Text(new Rect(at + key * fit, row.y, wide, row.height), ways[i], 22f * fit,
-                    HudSkin.Faded(colour, shut ? .32f : 1f), TextAnchor.MiddleLeft);
-                at += (key + HudSkin.Size(ways[i], 22f).x + space) * fit;
-            }
-            // The chips from the right end inwards, quieter than the rooms: no key, they say which box to go by.
-            float end = left + wide;
-            for (int i = chips.Length - 1; i >= 0; i--)
-            {
-                float width = HudSkin.Size(chips[i], 20f).x * fit;
-                end -= width;
-                HudSkin.Text(new Rect(end, row.y, width + HudSkin.Px(8), row.height), chips[i], 20f * fit,
-                    HudSkin.Faded(HudSkin.Pale, .75f), TextAnchor.MiddleLeft);
-                end -= space * fit;
-            }
-            HudSkin.TextFit(new Rect(left, Screen.height - HudSkin.Px(46), wide, HudSkin.Px(30)),
-                GameText.Get(Mapping ? "hider.mapHelp" : "hider.help"), 16f, HudSkin.Faded(HudSkin.Paper, .5f),
-                TextAnchor.MiddleLeft, HudSkin.Face.Sans);
+            if (paged.Length > 0)
+                HudSkin.Keys(new Rect(left + wide - pagedWide, rule + HudSkin.Px(8), pagedWide, rowHigh), paged, 17f,
+                    HudSkin.Faded(HudSkin.Paper, .6f), TextAnchor.MiddleRight, HudSkin.Face.Sans);
+            // With the talk key, when it is one (the user, 2026-12-05: she talks with the dead; VoiceChat).
+            string help = GameText.Get(Mapping ? "hider.mapHelp" : "hider.help", session.Config.peekKey);
+            if (!VoiceSettings.OpenMic) help += "   " + GameText.Get("hider.talk", VoiceChat.KeyName(session.Config.voiceKey));
+            HudSkin.Keys(new Rect(left, Screen.height - HudSkin.Px(46), wide, HudSkin.Px(30)), help, 16f,
+                HudSkin.Faded(HudSkin.Paper, .62f), TextAnchor.MiddleLeft, HudSkin.Face.Sans);
         }
     }
 }

@@ -12,34 +12,88 @@ namespace HakoOnna.Art.EditorTools
     /// <item><b>RoomVantage</b>：每个有容器的房间一个俯视机位（Gameplay/RoomVantages/Vantage_房间名）。</item>
     /// <item><b>HouseMapProxy</b>：3D 地图用的简化房子（Gameplay/HouseMapProxy，生成后是关着的，放在真房子正下方 300 m）。</item>
     /// </list>
-    /// 相邻关系：同层的按房间范围算（共用一面墙，或隔着一段没有容器的走廊正对着）；楼梯和后院是手写的四条（SpecialLinks），
-    /// 跨过去只走 CrossingPairs 里的那几对容器（2026-12-03）。
+    /// 相邻关系：同层的按房间范围算（共用一面墙，或隔着一段没有容器的走廊正对着）；楼梯和后院是手写的（SpecialLinks），
+    /// 跨过去只走 CrossingPairs 里的那几对容器（2026-12-03；2026-12-05 改成只走走廊的容器）；二楼走廊的枢纽容器见 HubRooms。
     /// 算出来应该和程序那边原来手写的 26 条一致，日志里会列出来。
     /// </summary>
     public static partial class HouseBlockoutGenerator
     {
         /// <summary>楼梯、后院这些不能从房间范围推出来的连接。</summary>
+        /// <summary>
+        /// 楼梯、后院这些不能从房间范围推出来的连接。2026-12-05 用户定（第二次实际游玩后）：上下楼只走走廊的容器——
+        /// 楼下是台所东北角两个（西边，裏階段）和廊下、東縁側的新容器（东边，主階段），楼上是二楼中廊下、北廊下各自的西头 / 东头那个；
+        /// 原来的 台所↔物置、奥の間↔子供部屋 取消。土蔵：玄関、台所、廊下、東縁側。
+        /// </summary>
         static readonly (string a, string b, HouseGraph.LinkKind kind)[] SpecialLinks =
         {
-            ("Daidokoro", "Monooki", HouseGraph.LinkKind.Stairs), // 裏階段
-            ("Oku", "Kodomo", HouseGraph.LinkKind.Stairs),        // 主階段
-            // 2026-12-03 用户定：去土蔵从玄関（“大堂”）走，原来的 風呂↔土蔵 取消；放在原来那一条的位置，下标不变
+            ("Daidokoro", "Rouka2F", HouseGraph.LinkKind.Stairs),  // 裏階段
+            ("Daidokoro", "Rouka2FN", HouseGraph.LinkKind.Stairs), // 裏階段
+            ("Rouka", "Rouka2F", HouseGraph.LinkKind.Stairs),      // 主階段
+            ("Rouka", "Rouka2FN", HouseGraph.LinkKind.Stairs),     // 主階段
+            ("EngawaE", "Rouka2F", HouseGraph.LinkKind.Stairs),    // 主階段
+            ("EngawaE", "Rouka2FN", HouseGraph.LinkKind.Stairs),   // 主階段
+            // 2026-12-03 用户定：去土蔵从玄関（“大堂”）走，原来的 風呂↔土蔵 取消
             ("Genkan", "Kura", HouseGraph.LinkKind.Yard),
             // 2026-11-22 用户定：台所后门出去就是后院和土蔵（不然土蔵只连着一个房间，是个死胡同）
             ("Daidokoro", "Kura", HouseGraph.LinkKind.Yard),
+            // 2026-12-05 用户定：廊下、東縁側的新容器也到土蔵
+            ("Rouka", "Kura", HouseGraph.LinkKind.Yard),
+            ("EngawaE", "Kura", HouseGraph.LinkKind.Yard),
         };
 
         /// <summary>
-        /// 楼梯、后院只能走的那几对容器（HouseGraph.crossings；2026-12-03 用户定）：楼梯是楼下、楼上离楼梯口最近的各一个，
-        /// 土蔵是离土蔵两扇门都最近的那一个，对玄関正门旁的鞋柜和台所后门旁的藤箱（它同时是裏階段的那一个）。按场景里容器的名字。
+        /// 楼梯、后院只能走的那几对容器（HouseGraph.crossings）。2026-12-05 用户定：
+        /// 台所东北角的藤箱、米びつ ↔ 二楼中廊下西头的洋服箪笥、北廊下西头的藤箱；廊下、東縁側的新容器 ↔ 中廊下东头的茶箪笥、北廊下东头的茶箪笥；
+        /// 玄関正门旁的鞋柜、台所那两个、廊下和東縁側的新容器 ↔ 土蔵离两扇门都最近的洋服箪笥。按场景里容器的名字。
         /// </summary>
         static readonly (string a, string b)[] CrossingPairs =
         {
-            ("Oku_YofukuTansu_02", "Kodomo_Oshiire_01"),       // 主階段
-            ("Daidokoro_Tsuzura_02", "Monooki_Nagamochi_01"), // 裏階段
-            ("Genkan_GetaBako_02", "Kura_YofukuTansu_03"),    // 玄関正门旁 ↔ 土蔵
-            ("Daidokoro_Tsuzura_02", "Kura_YofukuTansu_03"),  // 台所后门旁 ↔ 土蔵
+            ("Daidokoro_Tsuzura_02", "Rouka2F_YofukuTansu_01"),
+            ("Daidokoro_Tsuzura_02", "Rouka2FN_Tsuzura_01"),
+            ("Daidokoro_Komebitsu_04", "Rouka2F_YofukuTansu_01"),
+            ("Daidokoro_Komebitsu_04", "Rouka2FN_Tsuzura_01"),
+            ("Rouka_Tansu_01", "Rouka2F_ChaTansu_02"),
+            ("Rouka_Tansu_01", "Rouka2FN_ChaTansu_02"),
+            ("EngawaE_Komebitsu_01", "Rouka2F_ChaTansu_02"),
+            ("EngawaE_Komebitsu_01", "Rouka2FN_ChaTansu_02"),
+            ("Genkan_GetaBako_02", "Kura_YofukuTansu_03"),
+            ("Daidokoro_Tsuzura_02", "Kura_YofukuTansu_03"),
+            ("Daidokoro_Komebitsu_04", "Kura_YofukuTansu_03"),
+            ("Rouka_Tansu_01", "Kura_YofukuTansu_03"),
+            ("EngawaE_Komebitsu_01", "Kura_YofukuTansu_03"),
         };
+
+        /// <summary>
+        /// 二楼走廊的四个容器各通到最近的房间的任意容器（HouseGraph.hubs，2026-12-05 用户定：“这四个容器可以到最近的房间的所有容器”）；
+        /// 反过来那些房间的任意容器也能回到它（【建议】，不然被困）。中廊下西头 → 物置、寝室；东头 → 子供部屋、二階和室；北廊下西头 → 物置；东头 → 子供部屋。
+        /// </summary>
+        static readonly (string box, string room)[] HubRooms =
+        {
+            ("Rouka2F_YofukuTansu_01", "Monooki"),
+            ("Rouka2F_YofukuTansu_01", "Shinshitsu"),
+            ("Rouka2F_ChaTansu_02", "Kodomo"),
+            ("Rouka2F_ChaTansu_02", "Washitsu2F"),
+            ("Rouka2FN_Tsuzura_01", "Monooki"),
+            ("Rouka2FN_ChaTansu_02", "Kodomo"),
+        };
+
+        /// <summary>按名字找出 <see cref="HubRooms"/> 的容器和房间下标。对不上返回 null（日志里写原因）。</summary>
+        static HouseGraph.Hub[] ResolveHubs(ContainerVisual[] visuals, List<Room> rooms)
+        {
+            var result = new List<HouseGraph.Hub>();
+            foreach (var (box, room) in HubRooms)
+            {
+                int ib = System.Array.FindIndex(visuals, v => v.transform.parent.name == box);
+                int ir = rooms.FindIndex(r => r.id == room);
+                if (ib < 0 || ir < 0)
+                {
+                    Debug.LogError($"[Hako Art] HouseGraph：走廊枢纽 {box} → {room} 对不上（{(ib < 0 ? "场景里没有这个容器" : "没有这个房间")}）");
+                    return null;
+                }
+                result.Add(new HouseGraph.Hub { box = ib, room = ir });
+            }
+            return result.ToArray();
+        }
 
         /// <summary>按名字找出 <see cref="CrossingPairs"/> 的容器下标，并核对：两头的房间由楼梯 / 后院连着，每条楼梯 / 后院的连接都有一对。
         /// 对不上返回 null（日志里写原因）。</summary>
@@ -110,32 +164,13 @@ namespace HakoOnna.Art.EditorTools
             return span.y - span.x > 0f;
         }
 
-        static void BuildHouseGraph(Transform root)
+        /// <summary>
+        /// 相邻关系（生成和场景补丁共用）：同层、都有容器的两个房间，共用一面墙，或者隔着一段没有容器的走廊正对着；再加上 <see cref="SpecialLinks"/>。
+        /// 走廊自己有了容器就是一个房间：两边的房间各自和它相邻，不再隔着它直接相邻。
+        /// </summary>
+        static List<HouseGraph.Link> ComputeLinks(List<Room> rooms, bool[] has)
         {
-            var gameplay = root.Find("Gameplay");
-            var visuals = root.Find("Containers").GetComponentsInChildren<ContainerVisual>();
-            var rooms = DRooms.Where(r => r.group != GFence).ToList();
             int Index(string id) => rooms.FindIndex(r => r.id == id);
-
-            // ---- 容器 → 房间（按名字前缀；再用位置核对一遍）----
-            var containerRoom = new int[visuals.Length];
-            var has = new bool[rooms.Count];
-            for (int i = 0; i < visuals.Length; i++)
-            {
-                string name = visuals[i].transform.parent.name;
-                int ri = Index(name.Split('_')[0]);
-                var c = visuals[i].GetComponentInChildren<Collider>().bounds.center;
-                if (ri < 0) Debug.LogWarning($"[Hako Art] HouseGraph：容器 {name} 的名字对不上任何房间");
-                else
-                {
-                    has[ri] = true;
-                    if (!rooms[ri].r.Contains(new Vector2(c.x, c.z)))
-                        Debug.LogWarning($"[Hako Art] HouseGraph：容器 {name} 的位置不在 {rooms[ri].id} 的范围里");
-                }
-                containerRoom[i] = ri;
-            }
-
-            // ---- 相邻关系 ----
             var links = new List<HouseGraph.Link>();
             void Add(int a, int b, HouseGraph.LinkKind kind)
             {
@@ -164,6 +199,36 @@ namespace HakoOnna.Art.EditorTools
                     }
                 }
             foreach (var (a, b, kind) in SpecialLinks) Add(Index(a), Index(b), kind);
+            return links;
+        }
+
+        static void BuildHouseGraph(Transform root)
+        {
+            var gameplay = root.Find("Gameplay");
+            var visuals = root.Find("Containers").GetComponentsInChildren<ContainerVisual>();
+            var rooms = DRooms.Where(r => r.group != GFence).ToList();
+            int Index(string id) => rooms.FindIndex(r => r.id == id);
+
+            // ---- 容器 → 房间（按名字前缀；再用位置核对一遍）----
+            var containerRoom = new int[visuals.Length];
+            var has = new bool[rooms.Count];
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                string name = visuals[i].transform.parent.name;
+                int ri = Index(name.Split('_')[0]);
+                var c = visuals[i].GetComponentInChildren<Collider>().bounds.center;
+                if (ri < 0) Debug.LogWarning($"[Hako Art] HouseGraph：容器 {name} 的名字对不上任何房间");
+                else
+                {
+                    has[ri] = true;
+                    if (!rooms[ri].r.Contains(new Vector2(c.x, c.z)))
+                        Debug.LogWarning($"[Hako Art] HouseGraph：容器 {name} 的位置不在 {rooms[ri].id} 的范围里");
+                }
+                containerRoom[i] = ri;
+            }
+
+            // ---- 相邻关系 ----
+            var links = ComputeLinks(rooms, has);
 
             // ---- 组件 ----
             var node = ArtKit.Empty(gameplay, "HouseGraph", Vector3.zero);
@@ -173,6 +238,7 @@ namespace HakoOnna.Art.EditorTools
             graph.containerRoom = containerRoom;
             graph.links = links.ToArray();
             graph.crossings = ResolveCrossings(visuals, containerRoom, links) ?? System.Array.Empty<HouseGraph.Crossing>();
+            graph.hubs = ResolveHubs(visuals, rooms) ?? System.Array.Empty<HouseGraph.Hub>();
             graph.rooms = new HouseGraph.RoomInfo[rooms.Count];
             // 挑机位要打射线看“真的看得见多少”：临时给没有碰撞体的家具、陈设加 MeshCollider，挑完就删（和污渍那一步同一个办法）
             var probes = AddProbeColliders(root);

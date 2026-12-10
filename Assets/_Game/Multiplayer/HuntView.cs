@@ -18,13 +18,23 @@ namespace HakoOnna.Multiplayer
     // fours (one of the two, picked per hunt), forces the explorer she caught to their knees and breaks their neck
     // six seconds later, leaving the body where it fell (the art side poses both: HakoOnnaHunter, ExplorerExecution).
     // The explorer she holds sees her mouth come down; her own player keeps an ordinary first-person view.
+    //
+    // Since 2026-12-04 (the user, after the first playtest): the end of a hunt is seen too. Out of energy, freed from
+    // by a teammate's talisman or by her own choice, she runs back and climbs into a container (HuntView.Return.cs);
+    // and while she has someone every other screen is told and shown both through the walls (HuntView.Caught.cs).
     [DefaultExecutionOrder(200)]
-    internal sealed class HuntView : MonoBehaviour
+    internal sealed partial class HuntView : MonoBehaviour
     {
         internal const string Message = "Hako/Hunt";
         private const float LungeSeconds = .6f, AppearAt = .45f, AppearSeconds = .45f, ShutAt = 1.15f, VanishSeconds = .35f;
         private const float SettleSeconds = .35f, KnockSeconds = .35f, KneelDistance = .55f * HakoOnnaHunter.Stature, BodyRadius = .26f;
         private const float CryNear = 3f, CryFar = 35f;   // 【占位】 how far her cries carry in the final hunt
+        // Her screams at whoever she sees in a hunt (the user, 2026-12-05: “猎杀形态的郁子视野里有人会一直大叫 …
+        // 更恐怖一些”). Server: a living explorer within SeeRange, inside SeeHalfAngle of where she faces, and a ray from
+        // her eyes reaches them; looked for every SeeEvery. Every screen: one cry after another while it lasts, a
+        // breath of SeenGapMin–SeenGapMax between, and the first sight of someone sets her off at once. 【建议】 numbers.
+        private const float SeeRange = 15f, SeeHalfAngle = 60f, SeeEvery = .2f, SeenGapMin = .4f, SeenGapMax = 1.2f;
+        private static readonly float[] SeeHeights = { 1.2f, .5f };
         // 【占位】 The hunt's own sounds (Foley/Hunt_*, Tools~/sfx_hunt.py): how far each carries, and her strides.
         private const float FoleyNear = 1.5f, FoleyFar = 14f, YelpNear = 2f, YelpFar = 24f;
         private const float RunStride = .95f * HakoOnnaHunter.Stature, CrawlStride = .6f * HakoOnnaHunter.Stature, StepFar = 16f;
@@ -41,6 +51,19 @@ namespace HakoOnna.Multiplayer
             public int Box;              // the container she came out of (-1 while she hides: nobody is told where)
             public byte Whiffs, Repels, Executions, Hits;
             public bool Final;           // the final hunt (rework 2.2): the fire is lit and she is out until the end
+            public double EnterAt;       // on her way back: server time she began to climb into Box (0: still running)
+            public float Health;         // what the weapons have left her (the kill route's card shows it, 2026-12-04)
+            // Since 2026-12-05 (HuntView.Predict.cs): her player's last input this step took, how fast she was falling,
+            // what her speed is multiplied by (the final hunt, a trap), how many pounces so far, and the snapshot's
+            // number (the ones sent every other step go unreliably and may come late: an older one is dropped).
+            public ushort Ack;
+            public float Vertical, SpeedFactor;
+            public byte Pounces;
+            public uint Seq;
+            // A living explorer is in front of her and in sight (LookForExplorers): she screams (Scream).
+            public bool Seeing;
+            // Her claw (HuntView.Claw.cs, 2026-12-09): swings and hits so far.
+            public byte Claws, ClawHits;
         }
 
         private LocalSession session;
@@ -64,9 +87,16 @@ namespace HakoOnna.Multiplayer
         // 0–1 through the six seconds she holds someone.
         internal float HoldProgress => Phase == HuntPhase.Holding
             ? Mathf.Clamp01((float)((session.ServerNow - state.GrabbedAt) / settings.ExecuteSeconds)) : 0f;
+        // The client she holds on this screen's latest news (-1: nobody).
+        internal long Held => Phase == HuntPhase.Holding ? state.Held : -1;
+        // Her health as this screen last heard it, and what she starts a match with (the user, 2026-12-04:
+        // “在讨伐路线增加郁子的当前血量”). Every screen may know it: it goes out with the hunt's snapshot.
+        internal float Health => hasState ? state.Health : (float)settings.Health;
+        internal float HealthMax => (float)settings.Health;
 
         internal void Begin(LocalSession owner, NetworkManager network)
         {
+            useGUILayout = false;   // HuntView.Caught.cs draws without layout
             session = owner;
             manager = network;
             settings = owner.Config.ToHuntSettings();
@@ -76,8 +106,12 @@ namespace HakoOnna.Multiplayer
         private void Clear()
         {
             RemoveBody();
+            DropOwnArms();
+            EndReturn();
             DropHold(false);
             EndEmerge();
+            EndClimb();
+            ClearCaught();
             if (her) Destroy(her.gameObject);
             her = null;
             state = new Snapshot { Held = -1, Box = -1 };
@@ -86,15 +120,20 @@ namespace HakoOnna.Multiplayer
             ghostId = int.MinValue;
             move = Vector2.zero;
             box = hiddenBox = -1;
-            raged = false;
-            nextCryAt = 0f;
+            raged = sawShown = seeing = false;
+            nextCryAt = cryEndsAt = seeCheckAt = 0f;
             lastCry = -1;
-            whiffs = repels = executions = hits = 0;
+            whiffs = repels = executions = hits = pounces = claws = clawHits = 0;
             seenExecutions = 0;
+            pounceLeft = 0f;
+            ForgetHerInput();
+            FreezeHer();
+            if (herStandIn) Destroy(herStandIn.gameObject);
+            herStandIn = null;
             knockLeft = 0f;
             velocity = Vector3.zero;
             Fell = null;
-            pendingWhiff = pendingRepel = pendingExecution = false;
+            pendingWhiff = pendingRepel = pendingExecution = pendingPounce = pendingClaw = pendingClawHit = false;
             SetAtmosphere(false);
         }
 
@@ -111,7 +150,11 @@ namespace HakoOnna.Multiplayer
         private int ticks, seenExecutions, box = -1, hiddenBox = -1;
         private double grabbedAt, since;
         private HuntGait gait;
-        private byte whiffs, repels, executions, hits;
+        private byte whiffs, repels, executions, hits, pounces;
+        private uint sent;
+        // The pounce under way (seconds left of it, and straight where).
+        private float pounceLeft;
+        private Vector3 pounceDirection;
 
         // Where she fell, for the kill ending's picture (LocalSession.Ending.cs).
         internal Vector3? Fell { get; private set; }
@@ -140,12 +183,15 @@ namespace HakoOnna.Multiplayer
 #endif
                 session.CheckEnding();
             }
+            WarmUpNav();
             if (rules.Phase == HuntPhase.Hidden)
             {
                 hiddenBox = rules.HakoOnnaContainer ?? hiddenBox;
-                if (body || state.Phase != HuntPhase.Hidden)
+                // Her health is told once at the start of a match too (a new match: full again).
+                if (body || state.Phase != HuntPhase.Hidden || !hasState || Mathf.Abs(state.Health - (float)rules.GhostHealth) > .01f)
                 {
                     RemoveBody();
+                    EndReturn();
                     Send();
                 }
                 return;
@@ -154,45 +200,123 @@ namespace HakoOnna.Multiplayer
             {
                 // Out without having asked: the fire was lit and the final hunt sent her (MatchRules.FinalHunt.cs).
                 if (rules.Phase == HuntPhase.Dead || hiddenBox < 0) return;
-                if (hider) ghostId = checked((int)hider.OwnerClientId);
+                if (hider) ghostId = hider.RulesId;
                 ComeOut(hiddenBox);
             }
-            if (rules.MustReturn && !session.MatchOver)
+            // The hunt is over (MatchRules.Hunt.cs, Returning): she is walked back, no longer her player's to steer.
+            if (rules.Phase == HuntPhase.Returning && !session.MatchOver)
             {
-                PutBack(NearestBox(true), true);
-                return;
+                if (!StepReturn(rules)) return;   // in a container: the body is gone and every screen was told
             }
-            Step(rules);
-            if (++ticks % 2 == 0) Send();
+            else
+            {
+                // The fire was lit on her way back and she hunts on, or she was beaten down on it.
+                if (returning) EndReturn();
+                Step(rules);
+            }
+            LookForExplorers(rules);
+            if (++ticks % 2 == 0) Send(false);
         }
 
+        private bool seeing;
+        private float seeCheckAt;
+
+        // Server: does she see a living explorer now (SeeRange, SeeHalfAngle)? Every screen is told when it changes.
+        private void LookForExplorers(MatchRules rules)
+        {
+            if (Time.unscaledTime < seeCheckAt) return;
+            seeCheckAt = Time.unscaledTime + SeeEvery;
+            bool now = body && rules.Phase == HuntPhase.Hunting && !session.MatchOver && SeesExplorer();
+            if (now == seeing) return;
+            seeing = now;
+            Send();
+        }
+
+        private bool SeesExplorer()
+        {
+            var at = body.transform.position;
+            var eye = at + Vector3.up * (gait == HuntGait.AllFours ? .55f : 1.2f);
+            var forward = body.transform.forward;
+            foreach (var pawn in NetworkPlayer.All)
+            {
+                if (!pawn || !pawn.CanBeGrabbed) continue;
+                var to = pawn.transform.position - at;
+                var flat = Vector3.ProjectOnPlane(to, Vector3.up);
+                if (to.sqrMagnitude > SeeRange * SeeRange || (flat.sqrMagnitude > .09f && Vector3.Angle(forward, flat) > SeeHalfAngle)) continue;
+                foreach (float height in SeeHeights)
+                {
+                    var point = pawn.transform.position + Vector3.up * height;
+                    if (!Physics.Linecast(eye, point, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        hit.collider.transform.IsChildOf(pawn.transform))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        // One fixed step of her hunt. Her own screen takes the same step with the same input (HuntView.Predict.cs,
+        // PredictHer): keep the two in step.
         private void Step(MatchRules rules)
         {
             float dt = Time.fixedDeltaTime;
+            TakeHerInput();
             bool free = rules.Phase == HuntPhase.Hunting && !rules.Staggered && !session.MatchOver;
-            if (free) body.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
-            var wish = free && Time.unscaledTime - lastInputAt <= .25f
-                ? body.transform.rotation * new Vector3(move.x, 0f, move.y) * (session.Config.huntSpeed * (float)rules.HuntSpeedFactor)
-                : Vector3.zero;
+            // A pounce ends at a hold, a talisman or the end of the match.
+            if (rules.Phase != HuntPhase.Hunting || rules.Staggered || session.MatchOver) pounceLeft = 0f;
+            if (free && pounceLeft <= 0f && pounceAsked) Pounce(yaw);
+            pounceAsked = false;
+            bool jump = false;
+            Vector3 wish;
+            if (pounceLeft > 0f) wish = pounceDirection * PounceSpeed;
+            else
+            {
+                if (free) body.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                bool fresh = Time.unscaledTime - lastInputAt <= .25f;
+                wish = free && fresh
+                    ? body.transform.rotation * new Vector3(move.x, 0f, move.y) * (session.Config.huntSpeed * (float)rules.HuntSpeedFactor)
+                    : Vector3.zero;
+                jump = free && jumpAsked;
+            }
+            jumpAsked = false;
+            StepClaw(rules, free, dt);   // HuntView.Claw.cs
+            Drive(wish, dt, jump);
+            if (pounceLeft <= 0f) return;
+            pounceLeft -= dt;
+            if (Catch()) pounceLeft = 0f;
+            else if (pounceLeft <= 0f)
+            {
+                // Nobody: she stands a moment (MatchRules.Whiff, GameConfig.whiffSeconds).
+                rules.Whiff();
+                whiffs++;
+                Send();
+            }
+        }
+
+        private float PounceSpeed => session.Config.pounceDistance / Mathf.Max(.05f, session.Config.pounceSeconds);
+
+        // One fixed step of her body: where she means to go, a talisman's throw on top of it, gravity and a jump.
+        private void Drive(Vector3 wish, float dt, bool jump = false)
+        {
             if (knockLeft > 0f)
             {
                 knockLeft -= dt;
                 wish += knock;
             }
-            vertical = body.isGrounded ? -2f : vertical + Physics.gravity.y * dt;
             var before = body.transform.position;
-            body.Move((wish + Vector3.up * vertical) * dt);
+            MoveBody(body, wish, ref vertical, jump, dt, session.Config);
             velocity = Vector3.ProjectOnPlane(body.transform.position - before, Vector3.up) / dt;
             lastPosition = body.transform.position;
         }
 
-        // Her player's keys (NetworkHider.Hunt.cs), or a staged test's.
-        internal void Input(Vector2 direction, float facing)
+        // Her body's own part of a step, the same on the server and on her own screen: gravity (falling pulls harder
+        // than rising, as for the explorers, GameConfig.fallGravityScale), a jump as high as theirs (the user,
+        // 2026-12-05: “郁子可以跳”), and the move.
+        private static void MoveBody(CharacterController body, Vector3 wish, ref float vertical, bool jump, float dt, GameConfig config)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (TestDriven) return;
-#endif
-            Steer(direction, facing);
+            vertical = body.isGrounded ? -2f : vertical + Physics.gravity.y * dt * (vertical > 0f ? 1f : config.FallGravityScale);
+            if (jump && body.isGrounded) vertical = Mathf.Sqrt(-2f * Physics.gravity.y * config.JumpHeight);
+            var flags = body.Move((wish + Vector3.up * vertical) * dt);
+            if ((flags & CollisionFlags.Above) != 0 && vertical > 0f) vertical = 0f;
         }
 
         private void Steer(Vector2 direction, float facing)
@@ -224,8 +348,8 @@ namespace HakoOnna.Multiplayer
             var spot = marker ? marker.position : session.Containers[from].transform.position;
             var outward = marker ? Vector3.ProjectOnPlane(marker.forward, Vector3.up).normalized : Vector3.forward;
             // Not on top of whoever stands at the container.
-            foreach (var peer in manager.ConnectedClientsList)
-                if (peer.PlayerObject && peer.PlayerObject.TryGetComponent<NetworkPlayer>(out var pawn) &&
+            foreach (var pawn in NetworkPlayer.All)
+                if (pawn && pawn.IsSpawned &&
                     Vector3.ProjectOnPlane(pawn.transform.position - spot, Vector3.up).sqrMagnitude < .55f * .55f)
                 {
                     spot += outward * .7f;
@@ -247,6 +371,8 @@ namespace HakoOnna.Multiplayer
             move = Vector2.zero;
             vertical = 0f;
             knockLeft = 0f;
+            pounceLeft = 0f;
+            ForgetHerInput();
             velocity = Vector3.zero;
             lastPosition = made.transform.position;
             gait = UnityEngine.Random.value < .5f ? HuntGait.Upright : HuntGait.AllFours;
@@ -254,37 +380,54 @@ namespace HakoOnna.Multiplayer
             Send();
         }
 
-        // Her grab: the nearest living explorer in front of her, within reach and not behind a wall. A grab that
-        // catches nobody holds her up for a moment (MatchRules.Whiff).
+        // The shot tool's pounce (her player's comes with the input, TakeHerInput): at once, the way she faces.
         internal void Grab()
         {
             if (!Server || !body || session.MatchOver) return;
             var rules = session.Rules;
             rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
-            if (rules.Phase != HuntPhase.Hunting || rules.Staggered) return;
+            if (rules.Phase != HuntPhase.Hunting || rules.Staggered || pounceLeft > 0f) return;
+            Pounce(yaw);
+        }
+
+        // Her pounce (the user, 2026-12-05: “重做郁子的抓人，太难抓了”): straight ahead, the way she faces as she
+        // springs, GameConfig.pounceDistance over pounceSeconds; whoever is already within reach is caught at once.
+        // Every screen sees it start (Pounces); a pounce that caught nobody is a whiff at its end (Step).
+        private void Pounce(float facing)
+        {
+            yaw = Mathf.Repeat(facing, 360f);
+            body.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+            pounceDirection = body.transform.forward;
+            pounceLeft = session.Config.pounceSeconds;
+            pounces++;
+            if (Catch()) pounceLeft = 0f;
+        }
+
+        // The nearest explorer within reach of her (GameConfig.grabRange), not behind her and not behind a wall.
+        // True: caught, and she holds them now.
+        private bool Catch()
+        {
+            var rules = session.Rules;
+            if (rules.Phase != HuntPhase.Hunting) return false;
             Vector3 at = body.transform.position, forward = body.transform.forward;
             NetworkPlayer caught = null;
             float nearest = session.Config.grabRange;
-            foreach (var peer in manager.ConnectedClientsList)
+            // Every explorer's pawn: one whose connection is lost stands there and is caught like anyone
+            // (the user, 2026-12-04: “掉线中途重连加入”; otherwise pulling the plug would be the way out of a hunt).
+            foreach (var pawn in NetworkPlayer.All)
             {
-                if (!peer.PlayerObject || !peer.PlayerObject.TryGetComponent<NetworkPlayer>(out var pawn) || !pawn.CanBeGrabbed) continue;
+                if (!pawn || !pawn.CanBeGrabbed) continue;
                 var to = pawn.transform.position - at;
                 float rise = Mathf.Abs(to.y);
                 to.y = 0f;
                 float distance = to.magnitude;
-                if (distance > nearest || rise > 1f || (distance > .3f && Vector3.Angle(forward, to) > 70f)) continue;
+                if (distance > nearest || rise > 1f || (distance > .3f && Vector3.Angle(forward, to) > 90f)) continue;
                 if (Physics.Linecast(at + Vector3.up * .8f, pawn.transform.position + Vector3.up * .8f, out var hit,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && !hit.collider.transform.IsChildOf(pawn.transform)) continue;
                 caught = pawn;
                 nearest = distance;
             }
-            if (!caught || !rules.Grab(ghostId, checked((int)caught.OwnerClientId)))
-            {
-                rules.Whiff();
-                whiffs++;
-                Send();
-                return;
-            }
+            if (!caught || !rules.Grab(ghostId, checked((int)caught.MatchId))) return false;
             var toward = Vector3.ProjectOnPlane(caught.transform.position - at, Vector3.up);
             if (toward.sqrMagnitude > 1e-4f)
             {
@@ -294,15 +437,22 @@ namespace HakoOnna.Multiplayer
             grabbedAt = session.ServerNow;
             caught.SeizedByHer(at + body.transform.forward * KneelDistance);
             Send();
+            return true;
         }
 
-        // By her own choice: into the nearest free container within reach. False: none there.
+        // By her own choice: into the nearest free container within reach. False: none there. She no longer vanishes
+        // where she stands: she runs the last steps to it and climbs in like at the end of any hunt (HuntView.Return.cs;
+        // 【建议】, the user's rule of 2026-12-04 was for the hunt that runs out of energy).
         internal bool Return()
         {
             if (!Server || !body || session.MatchOver) return false;
-            session.Rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
+            var rules = session.Rules;
+            rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
             int target = NearestBox(false);
-            return target >= 0 && PutBack(target, false);
+            if (target < 0 || !rules.BeginReturn(ghostId)) return false;
+            BeginReturn(target);
+            Send();
+            return true;
         }
 
         // E on a door she looks at (the user, 2026-12-03: "加上开关门"): it opens or shuts as it does for an explorer
@@ -324,8 +474,8 @@ namespace HakoOnna.Multiplayer
                 if (door.IsOpen)
                 {
                     if (door.WorldClosedVolume.Intersects(body.bounds)) return false;
-                    foreach (var peer in manager.ConnectedClientsList)
-                        if (peer.PlayerObject && peer.PlayerObject.TryGetComponent<CharacterController>(out var character) &&
+                    foreach (var pawn in NetworkPlayer.All)
+                        if (pawn && pawn.IsSpawned && pawn.TryGetComponent<CharacterController>(out var character) &&
                             door.WorldClosedVolume.Intersects(character.bounds)) return false;
                 }
                 door.IsOpen = !door.IsOpen;
@@ -358,28 +508,46 @@ namespace HakoOnna.Multiplayer
             return best >= 0 || !anywhere ? best : fallback;
         }
 
+        // `force`: whoever is handling the container is pushed off it (their pawn is told, LocalSession.PushOff).
         private bool PutBack(int target, bool force)
         {
-            if (target < 0 || !session.Rules.ReturnTo(ghostId, target, force)) return false;
+            if (target < 0 || target >= session.Containers.Length || MatchRules.IsCorpse(target)) return false;
+            if (force && !session.Rules.CanHideIn(target)) session.PushOff(target);
+            if (!session.Rules.ReturnTo(ghostId, target, force)) return false;
             box = target;
             RemoveBody();
+            EndReturn();
             if (hider) hider.PutIn(target);
             Send();
             return true;
         }
 
         // A talisman stuck on her (rework section 3): whoever she holds is free, she is thrown back and dazed.
+        // `rescue`: a teammate's talisman, which ends the hunt when it frees someone (the user, 2026-12-04; the rule
+        // is MatchRules.Repel): she is then walked back (Returning) once the daze is over.
         // False: she is not out.
-        internal bool Repel()
+        internal bool Repel(bool rescue = false)
         {
             if (!Server || !body) return false;
             var rules = session.Rules;
             rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
-            if (rules.Phase != HuntPhase.Hunting && rules.Phase != HuntPhase.Holding) return false;
-            rules.Repel();
+            if (rules.Phase != HuntPhase.Hunting && rules.Phase != HuntPhase.Holding && rules.Phase != HuntPhase.Returning) return false;
+            rules.Repel(rescue);
             repels++;
             knock = -body.transform.forward * (session.Config.knockbackDistance / KnockSeconds);
             knockLeft = KnockSeconds;
+            Send();
+            return true;
+        }
+
+        // Miho's camera caught her (the user, 2026-12-06): the hunt is over, whoever she holds is free, and she is
+        // walked back like after any hunt (MatchRules.EndHuntByPhoto). False: there was no hunt to end.
+        internal bool EndByPhoto()
+        {
+            if (!Server || !body) return false;
+            var rules = session.Rules;
+            rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
+            if (rules.EndHuntByPhoto() < -1) return false;
             Send();
             return true;
         }
@@ -410,16 +578,21 @@ namespace HakoOnna.Multiplayer
             velocity = Vector3.zero;
         }
 
-        private void Send()
+        // `reliable`: false only for the snapshot of every other step (FixedUpdate): one lost is soon followed by the
+        // next. Everything that happens once goes reliably.
+        private void Send(bool reliable = true)
         {
             if (!Server) return;
             var rules = session.Rules;
             var next = new Snapshot
             {
+                Ack = herAck, Vertical = vertical, SpeedFactor = (float)rules.HuntSpeedFactor, Pounces = pounces, Seq = ++sent,
                 Phase = rules.Phase, Gait = gait, Position = body ? body.transform.position : lastPosition, Velocity = velocity,
                 Yaw = body ? body.transform.eulerAngles.y : yaw, Held = rules.Held, GrabbedAt = grabbedAt, Since = since,
                 Box = rules.Phase == HuntPhase.Hidden ? -1 : box, Whiffs = whiffs, Repels = repels, Executions = executions, Hits = hits,
-                Final = rules.FinalHunt,
+                Final = rules.FinalHunt, EnterAt = rules.Phase == HuntPhase.Returning ? enterAt : 0, Health = (float)rules.GhostHealth,
+                Seeing = seeing && body && rules.Phase == HuntPhase.Hunting,
+                Claws = claws, ClawHits = clawHits,
             };
             Apply(next);
             using (var writer = new FastBufferWriter(128, Allocator.Temp))
@@ -438,9 +611,20 @@ namespace HakoOnna.Multiplayer
                 writer.WriteValueSafe(next.Executions);
                 writer.WriteValueSafe(next.Hits);
                 writer.WriteValueSafe(next.Final);
+                writer.WriteValueSafe(next.EnterAt);
+                writer.WriteValueSafe(next.Health);
+                writer.WriteValueSafe(next.Ack);
+                writer.WriteValueSafe(next.Vertical);
+                writer.WriteValueSafe(next.SpeedFactor);
+                writer.WriteValueSafe(next.Pounces);
+                writer.WriteValueSafe(next.Seq);
+                writer.WriteValueSafe(next.Seeing);
+                writer.WriteValueSafe(next.Claws);
+                writer.WriteValueSafe(next.ClawHits);
+                var delivery = reliable ? NetworkDelivery.ReliableSequenced : NetworkDelivery.UnreliableSequenced;
                 foreach (ulong client in manager.ConnectedClientsIds)
                     if (client != manager.LocalClientId)
-                        manager.CustomMessagingManager.SendNamedMessage(Message, client, writer);
+                        manager.CustomMessagingManager.SendNamedMessage(Message, client, writer, delivery);
             }
         }
 
@@ -464,6 +648,16 @@ namespace HakoOnna.Multiplayer
                 reader.ReadValueSafe(out next.Executions);
                 reader.ReadValueSafe(out next.Hits);
                 reader.ReadValueSafe(out next.Final);
+                reader.ReadValueSafe(out next.EnterAt);
+                reader.ReadValueSafe(out next.Health);
+                reader.ReadValueSafe(out next.Ack);
+                reader.ReadValueSafe(out next.Vertical);
+                reader.ReadValueSafe(out next.SpeedFactor);
+                reader.ReadValueSafe(out next.Pounces);
+                reader.ReadValueSafe(out next.Seq);
+                reader.ReadValueSafe(out next.Seeing);
+                reader.ReadValueSafe(out next.Claws);
+                reader.ReadValueSafe(out next.ClawHits);
                 next.Phase = (HuntPhase)phase;
                 next.Gait = (HuntGait)walk;
                 Apply(next);
@@ -480,22 +674,30 @@ namespace HakoOnna.Multiplayer
         private NetworkPlayer heldPawn;
         private Vector3 shownPosition;
         private float shownYaw, vanish, fallFor;
-        private bool pendingWhiff, pendingRepel, pendingExecution, pendingHit, executing, blacked, emerging, openedBox, mine;
+        private bool pendingWhiff, pendingRepel, pendingExecution, pendingHit, pendingPounce, pendingClaw, pendingClawHit, executing, blacked, emerging, openedBox, mine;
         private AudioSource feet, strain;
         private float strideLeft;
         private bool leftFoot;
         private int emergeBox = -1, lastCry = -1;
-        private bool raged;
-        private float nextCryAt;
+        // Seconds into her climb back in (-1: not climbing), for her own camera (NetworkHider.ClimbCamera).
+        private float climbShown = -1f;
+        private bool raged, sawShown;
+        private float nextCryAt, cryEndsAt;
 
         private void Apply(Snapshot next)
         {
+            // An unreliable one overtaken by a newer one (a match started over counts from 0 again: far older is new).
+            if (hasState && (int)(next.Seq - state.Seq) < 0 && (int)(state.Seq - next.Seq) < 100000) return;
             if (hasState)
             {
+                pendingPounce |= next.Pounces != state.Pounces;
+                if (next.Repels != state.Repels) HerThrownBack();
                 pendingWhiff |= next.Whiffs != state.Whiffs;
                 pendingRepel |= next.Repels != state.Repels;
                 pendingExecution |= next.Executions != state.Executions;
                 pendingHit |= next.Hits != state.Hits;
+                pendingClaw |= next.Claws != state.Claws;
+                pendingClawHit |= next.ClawHits != state.ClawHits;
             }
             // A new hunt starts where she comes out, not where the last one ended.
             if (next.Phase != HuntPhase.Hidden && (!hasState || state.Phase == HuntPhase.Hidden))
@@ -506,6 +708,7 @@ namespace HakoOnna.Multiplayer
             state = next;
             hasState = true;
             stateAt = Time.unscaledTime;
+            ReconcileHer(next.Ack, next.Position, next.Vertical);
         }
 
         private NetworkHider MyHider()
@@ -557,6 +760,12 @@ namespace HakoOnna.Multiplayer
             float emerged = (float)(session.ServerNow - state.Since);
             if (state.Phase == HuntPhase.Emerging) Emerge(emerged);
             else EndEmerge();
+            // The end of her way back: she climbs into the container (HuntView.Return.cs).
+            bool climbs = state.Phase == HuntPhase.Returning && state.EnterAt > 0;
+            float climbed = climbs ? (float)(session.ServerNow - state.EnterAt) : 0f;
+            if (climbs) ClimbIn(climbed);
+            else EndClimb();
+            climbShown = climbs ? climbed : -1f;
             if (!her)
             {
                 if (state.Phase == HuntPhase.Emerging && emerged < AppearAt) return;
@@ -569,20 +778,50 @@ namespace HakoOnna.Multiplayer
                 if (state.Phase == HuntPhase.Emerging) Sound("Hunt_Emerge", null, shownPosition + Vector3.up * .3f, YelpNear, FoleyFar + 4f);
             }
             float dt = Time.deltaTime;
-            var target = state.Position + state.Velocity * Mathf.Min(Time.unscaledTime - stateAt, .12f);
-            shownPosition = (target - shownPosition).sqrMagnitude > 9f ? target : Vector3.Lerp(shownPosition, target, 1f - Mathf.Exp(-16f * dt));
-            shownYaw = Mathf.LerpAngle(shownYaw, state.Yaw, 1f - Mathf.Exp(-14f * dt));
-            her.transform.SetPositionAndRotation(shownPosition, Quaternion.Euler(0f, shownYaw, 0f));
-            her.Alpha = state.Phase == HuntPhase.Emerging ? Mathf.Clamp01((emerged - AppearAt) / AppearSeconds) : 1f;
-            // She comes out crouching, then takes this hunt's gait.
-            her.Gait = state.Phase == HuntPhase.Emerging ? HuntGait.AllFours : state.Gait;
-            her.Speed = state.Phase == HuntPhase.Hunting ? state.Velocity.magnitude : 0f;
-            Steps(dt);
-            if (pendingWhiff)
+            EaseHer();
+            if (PredictingHer)
             {
-                pendingWhiff = false;
+                // Her own screen: where her own steps have taken her (HuntView.Predict.cs).
+                shownPosition = PredictedFeet;
+                shownYaw = PredictedYaw;
+            }
+            else
+            {
+                var target = state.Position + state.Velocity * Mathf.Min(Time.unscaledTime - stateAt, .12f);
+                shownPosition = (target - shownPosition).sqrMagnitude > 9f ? target : Vector3.Lerp(shownPosition, target, 1f - Mathf.Exp(-16f * dt));
+                shownYaw = Mathf.LerpAngle(shownYaw, state.Yaw, 1f - Mathf.Exp(-14f * dt));
+            }
+            her.transform.SetPositionAndRotation(shownPosition, Quaternion.Euler(0f, shownYaw, 0f));
+            her.Alpha = state.Phase == HuntPhase.Emerging ? Mathf.Clamp01((emerged - AppearAt) / AppearSeconds) :
+                climbs ? 1f - Mathf.Clamp01(climbed / ClimbFadeSeconds) : 1f;
+            // She comes out crouching, then takes this hunt's gait; she goes back in crouching.
+            her.Gait = state.Phase == HuntPhase.Emerging || climbs ? HuntGait.AllFours : state.Gait;
+            // On her way back she runs as in the hunt (the same gait, the same strides).
+            her.Speed = state.Phase == HuntPhase.Hunting || (state.Phase == HuntPhase.Returning && !climbs) ? state.Velocity.magnitude : 0f;
+            Steps(dt);
+            if (pendingPounce)
+            {
+                // She springs: the reach and its rush of air.
+                pendingPounce = false;
                 her.Grab();
                 Sound("Hunt_Whiff", her.transform, Vector3.up * .8f, FoleyNear, FoleyFar);
+            }
+            // Her claw (HuntView.Claw.cs): 【占位】 sounds until its own; no animation yet.
+            if (pendingClaw)
+            {
+                pendingClaw = false;
+                Sound("Hunt_Whiff", her.transform, Vector3.up * 1.1f, FoleyNear, FoleyFar, .55f);
+            }
+            if (pendingClawHit)
+            {
+                pendingClawHit = false;
+                Sound("Weapon_HitBlade", her.transform, Vector3.up * 1.1f + Vector3.forward * .8f, FoleyNear, FoleyFar);
+            }
+            if (pendingWhiff)
+            {
+                // The pounce caught nobody: she lands on empty air.
+                pendingWhiff = false;
+                Sound("Hunt_Miss", her.transform, Vector3.up * .3f, FoleyNear, FoleyFar);
             }
             if (pendingRepel)
             {
@@ -600,23 +839,31 @@ namespace HakoOnna.Multiplayer
 
         // The final hunt (rework 2.2): one scream of rage the moment the fire is lit, as loud everywhere in the house
         // but from where she is, then a cry from her every four to seven seconds, never the same one twice running.
+        // In any hunt, while she sees a living explorer (Seeing): the same cries one after another, a breath between,
+        // the first at once (SeeRange above).
         private void Scream()
         {
-            if (!state.Final || state.Phase == HuntPhase.Dead) return;
-            if (!raged)
+            if (state.Phase == HuntPhase.Dead) return;
+            if (state.Final && !raged)
             {
                 raged = true;
                 var rage = Resources.Load<AudioClip>("Foley/FinalHunt_Rage");
                 Voice(rage, null, shownPosition + Vector3.up, 500f, 600f);
-                nextCryAt = Time.time + (rage ? rage.length : 4.8f) + UnityEngine.Random.Range(1f, 3f);
+                cryEndsAt = Time.time + (rage ? rage.length : 4.8f);
+                nextCryAt = cryEndsAt + UnityEngine.Random.Range(1f, 3f);
                 return;
             }
-            if (!her || Time.time < nextCryAt) return;
+            bool sees = state.Seeing && state.Phase == HuntPhase.Hunting;
+            if (sees && !sawShown) nextCryAt = Mathf.Min(nextCryAt, Mathf.Max(Time.time, cryEndsAt));
+            sawShown = sees;
+            if (!her || (!state.Final && !sees) || Time.time < nextCryAt) return;
             int cry = UnityEngine.Random.Range(0, 3);
             if (cry == lastCry) cry = (cry + 1) % 3;
             lastCry = cry;
-            Voice(Resources.Load<AudioClip>("Foley/FinalHunt_Cry_" + "ABC"[cry]), her.transform, Vector3.up * .9f, CryNear, CryFar);
-            nextCryAt = Time.time + UnityEngine.Random.Range(4f, 7f);
+            var clip = Resources.Load<AudioClip>("Foley/FinalHunt_Cry_" + "ABC"[cry]);
+            Voice(clip, her.transform, Vector3.up * .9f, CryNear, CryFar);
+            cryEndsAt = Time.time + (clip ? clip.length : 2f);
+            nextCryAt = sees ? cryEndsAt + UnityEngine.Random.Range(SeenGapMin, SeenGapMax) : Time.time + UnityEngine.Random.Range(4f, 7f);
         }
 
         // One of the hunt's own sounds (Foley/<name>), on `on` at `at` or, without it, at the point `at`.
@@ -627,7 +874,7 @@ namespace HakoOnna.Multiplayer
         // shoes (she is their height now, HakoOnnaHunter.Stature), more of them on all fours.
         private void Steps(float dt)
         {
-            if (state.Phase != HuntPhase.Hunting || her.Speed < 1f || session.Foley == null)
+            if ((state.Phase != HuntPhase.Hunting && state.Phase != HuntPhase.Returning) || her.Speed < 1f || session.Foley == null)
             {
                 strideLeft = 0f;
                 return;
@@ -681,12 +928,15 @@ namespace HakoOnna.Multiplayer
         private void Withdraw()
         {
             EndEmerge();
+            EndClimb();
             DropHold(false);
-            pendingWhiff = pendingRepel = pendingExecution = false;
+            pendingWhiff = pendingRepel = pendingExecution = pendingPounce = pendingClaw = pendingClawHit = false;
+            sawShown = false;   // her next hunt's first sight of someone sets her off again (Scream)
             if (!her) return;
             vanish += Time.deltaTime;
             her.Speed = 0f;
-            her.Alpha = 1f - vanish / VanishSeconds;
+            // From what she shows of herself now: after the climb into a container she is gone already.
+            her.Alpha = Mathf.Min(her.Alpha, 1f - vanish / VanishSeconds);
             if (vanish < VanishSeconds && !session.MatchOver) return;
             Destroy(her.gameObject);
             her = null;
@@ -749,13 +999,21 @@ namespace HakoOnna.Multiplayer
             if (!session || !manager || !manager.IsListening)
             {
                 DropHold(false);
+                DropOwnArms();
                 return;
             }
             if (her) PoseHold();
             else DropHold(false);
-            if (!mine || !hasState || state.Phase == HuntPhase.Hidden || session.MatchOver) return;
+            ShowCaught();   // the others' screens: both through the walls, and the notice (HuntView.Caught.cs)
+            if (!mine || !hasState || state.Phase == HuntPhase.Hidden || session.MatchOver)
+            {
+                DropOwnArms();
+                return;
+            }
             var own = MyHider();
-            if (own) own.HuntCamera(shownPosition, shownYaw, heldPawn && her ? her.transform.TransformPoint(HakoOnnaHunter.VictimEyes) : (Vector3?)null);
+            if (own) own.HuntCamera(shownPosition, shownYaw, heldPawn && her ? her.transform.TransformPoint(HakoOnnaHunter.VictimEyes) : (Vector3?)null,
+                climbShown >= 0f ? state.Box : -1, climbShown);
+            PoseOwnArms(own, climbShown >= 0f);   // her arms on her own screen (HuntView.FirstPerson.cs)
         }
 
         // Whoever she holds, on their knees in front of her, and the view of the one it is happening to.
@@ -768,7 +1026,7 @@ namespace HakoOnna.Multiplayer
                 DropHold(true);
             }
             long held = state.Phase == HuntPhase.Holding ? state.Held : -1;
-            if (heldPawn && (held < 0 || heldPawn.OwnerClientId != (ulong)held || !heldPawn.IsSpawned)) DropHold(false);
+            if (heldPawn && (held < 0 || heldPawn.MatchId != (ulong)held || !heldPawn.IsSpawned)) DropHold(false);
             if (held >= 0 && !heldPawn)
             {
                 heldPawn = session.PawnOf(held);
@@ -882,7 +1140,7 @@ namespace HakoOnna.Multiplayer
             if (!Server) return;
             var keys = UnityEngine.InputSystem.Keyboard.current;
             if (keys == null) return;
-            if (keys.f9Key.wasPressedThisFrame) Repel();
+            if (keys.f9Key.wasPressedThisFrame) Repel(true);
             if (keys.f10Key.wasPressedThisFrame) Strike(checked((int)manager.LocalClientId), 100);
             if (keys.f11Key.wasPressedThisFrame) session.Rules.GainEnergy(100);
         }

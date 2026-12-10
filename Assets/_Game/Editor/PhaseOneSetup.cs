@@ -119,6 +119,7 @@ namespace HakoOnna.EditorTools
                     scenes.Add(scene);
             }
             EditorBuildSettings.scenes = scenes.ToArray();
+            StudioLogoSetup.EnsureBuildScenes();   // the studio logo stays scene 0
         }
 
         private static GameObject CreatePlayerPrefab(GameConfig config)
@@ -199,7 +200,7 @@ namespace HakoOnna.EditorTools
 
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = new[] { ScenePath, LocalSession.HouseScene },
+                scenes = StudioLogoSetup.WithLogo(ScenePath, LocalSession.HouseScene),
                 locationPathName = BuildPath,
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.Development

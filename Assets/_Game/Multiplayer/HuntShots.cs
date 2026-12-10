@@ -23,9 +23,11 @@ namespace HakoOnna.Multiplayer
     //   victim  with -hakoMode client: an explorer who waits to be caught and saves what they see.
     //   onlooker  with -hakoMode client: a second explorer who watches it happen to the first.
     //           Start the hider with -hakoHuntExplorers 2 so that she waits for both; she takes whoever joined first.
+    //   qte     the solo test: the key rows on the victim's screen, in her hands and at her opened container
+    //           (HuntShots.Rescue.cs; the user, 2026-12-04).
     // Run it in a window, for example
     //   HakoOnna.exe -screen-fullscreen 0 -screen-width 1600 -screen-height 900 -hakoHuntShot D:\shots -hakoHunt hold
-    internal sealed class HuntShots : MonoBehaviour
+    internal sealed partial class HuntShots : MonoBehaviour
     {
         private LocalSession session;
         private string folder;
@@ -46,7 +48,7 @@ namespace HakoOnna.Multiplayer
             HuntView.TestLogSounds = true;
             string mode = LocalSession.Argument("-hakoHunt");
             shots.StartCoroutine(mode == "kill" ? shots.Solo(true) : mode == "hider" ? shots.Hider() : mode == "victim" ? shots.Victim(false) :
-                mode == "onlooker" ? shots.Victim(true) : shots.Solo(false));
+                mode == "onlooker" ? shots.Victim(true) : mode == "qte" ? shots.Rescue() : shots.Solo(false));
         }
 
         private static IEnumerator Wait(float seconds)
@@ -255,6 +257,7 @@ namespace HakoOnna.Multiplayer
             yield return Capture("120_out_victim_view");
             yield return Chase(hunt, pawn, 1.05f, "13");
             hunt.Grab();
+            yield return Until(() => rules.Phase != HuntPhase.Hunting, 1f);   // the pounce reaches them (2026-12-05)
             Debug.Log("[HuntShots] grab 1: " + rules.Phase + ", held " + rules.Held + ", energy " + rules.Energy.ToString("F1", CultureInfo.InvariantCulture));
             Vector3 Pair() => (hunt.Position + pawn.transform.position) * .5f + Vector3.up * .8f;
             Vector3 PairEye() => Pair() + (sideEye - middle).normalized * 2.1f + Vector3.up * .35f;
@@ -323,6 +326,10 @@ namespace HakoOnna.Multiplayer
             Debug.Log("[HuntShots] back in: " + hunt.Return() + ", phase " + rules.Phase + ", container " + rules.HakoOnnaContainer + ", energy " + rules.Energy.ToString("F1", CultureInfo.InvariantCulture));
             yield return Wait(.15f);
             yield return CaptureBeside("160_return_beside", sideEye, middle);
+            // She no longer vanishes where she stands (2026-12-04): she runs the last steps to the container and
+            // climbs in, and only then is she hidden (HuntView.Return.cs).
+            yield return Until(() => rules.Phase == HuntPhase.Hidden, 8f);
+            Debug.Log("[HuntShots] climbed in: phase " + rules.Phase + ", container " + rules.HakoOnnaContainer);
             yield return Wait(1f);
 
             // Second hunt: on all fours, to the end.
@@ -335,6 +342,7 @@ namespace HakoOnna.Multiplayer
             yield return Until(() => rules.Phase == HuntPhase.Hunting, 4f);
             yield return Chase(hunt, pawn, 1.05f, "21");
             hunt.Grab();
+            yield return Until(() => rules.Phase != HuntPhase.Hunting, 1f);   // the pounce reaches them (2026-12-05)
             Debug.Log("[HuntShots] grab 2: " + rules.Phase + ", held " + rules.Held);
             double grabbed = session.ServerNow;
             IEnumerator At(float second) => Until(() => session.ServerNow - grabbed >= second, 12f);
@@ -454,6 +462,7 @@ namespace HakoOnna.Multiplayer
             yield return Capture("h032_whiff");
             yield return Wait(1f);
             Debug.Log("[HuntShots] back in: " + hunt.Return() + ", energy " + rules.Energy.ToString("F1", CultureInfo.InvariantCulture));
+            yield return Until(() => rules.Phase == HuntPhase.Hidden, 8f);   // the walk back and the climb in (2026-12-04)
             yield return Wait(.8f);
             yield return Capture("h040_back_cooling");
 
@@ -524,6 +533,7 @@ namespace HakoOnna.Multiplayer
             Debug.Log("[HuntShots] grabbing from " + Vector3.ProjectOnPlane(explorer.transform.position - hunt.Position, Vector3.up).magnitude
                 .ToString("F2", CultureInfo.InvariantCulture) + " m");
             hunt.Grab();
+            yield return Until(() => rules.Phase != HuntPhase.Hunting, 1f);   // the pounce reaches them (2026-12-05)
             Debug.Log("[HuntShots] grab: " + rules.Phase + ", held " + rules.Held + ", energy " + rules.Energy.ToString("F1", CultureInfo.InvariantCulture));
             double grabbed = session.ServerNow;
             foreach (float second in new[] { .6f, 2.5f, 5f, 5.85f, 6.15f, 6.6f, 7.3f, 8.2f, 9.5f })

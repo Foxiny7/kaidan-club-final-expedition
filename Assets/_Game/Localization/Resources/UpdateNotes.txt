@@ -1,0 +1,208 @@
+// 更新公告（UpdateNotes.cs，主菜单“公告”）。每个版本一段，最新的在最上面。
+// 段头：[版本号<Tab>yyyy-MM-dd]；下一版还没发布时段头写 [next]，打正式版时 RoomServerBuild 会把它改成那一版的版本号和日期。
+// 每一条两行：zh<Tab>中文，en<Tab>英文，按同样的顺序。只写玩家能感觉到的改动（规则、道具、界面、修复），不写内部的。
+// 文风照界面文字：正式、准确，不口语，不用间隔号。用户 2026-12-04：由 Claude 起草后直接发布。
+
+[0.1.0-261208.2341	2026-12-08]
+zh	改动：房间人数上限提高到 8 人，观战席不再占用玩家名额。
+en	Changed: rooms now hold 8 people, so the two watch seats no longer take a player's place.
+
+[0.1.0-261206.1817	2026-12-06]
+zh	改动：美穂的相机拍到郁子时，结束她当前的猎杀（最终猎杀除外）。
+en	Changed: a picture of Ikuko taken with Miho's camera ends her current hunt (not the Final Hunt).
+zh	改动：保险箱打开时，郁子的能量立即充满。
+en	Changed: when the safe is opened, Ikuko's energy fills up at once.
+zh	改动：金属探测仪耗电加快至 1.5 倍，满电可用 80 秒。
+en	Changed: the metal detector drains 1.5 times as fast; a full battery lasts 80 seconds.
+zh	改动：金属探测仪也可探测房间钥匙和室外钥匙，并以钥匙图案标出。
+en	Changed: the metal detector also finds room keys and garden keys, and marks them with the key's picture.
+
+[0.1.0-261206.0426	2026-12-06]
+zh	修复：亡语输入框不显示、无法输入。
+en	Fixed: the last words box did not appear and could not be typed in.
+zh	改动：亡语改为血字，随机出现在屏幕中央附近并倾斜显示。
+en	Changed: last words are now written in blood, at random tilted positions near the center of the screen.
+zh	改动：亡语仅被观战的队友可见。
+en	Changed: last words are now visible only to the teammate being watched.
+zh	改动：精简界面与提示文字。
+en	Changed: shorter menu, dialog and prompt text.
+
+[0.1.0-261205.1309	2026-12-05]
+zh	新增：结算页增加郁子的评价（D 至 S），按她带走的人数和对局结局评定，所有玩家都能看到。
+en	New: the results page now rates Ikuko too (D to S), by how many explorers she took and how the match ended. Everyone can see it.
+zh	改动：亡语在屏幕上停留的时间缩短为 5 秒。
+en	Changed: last words now stay on screen for 5 seconds.
+
+[0.1.0-261205.1214	2026-12-05]
+zh	新增：死亡后观战的玩家可以与郁子语音通话。郁子说话时只有死者能听到，活着的探索者听不到；双方的通话都不会为郁子增加能量。
+en	New: players spectating after death can now talk with Ikuko by voice. When Ikuko talks, only the dead can hear her, never the living explorers. Neither side's talking gives her energy.
+zh	新增：死亡后观战时，可按 Enter 写下亡语。文字会以半透明的血红色浮现在被观战队友的屏幕上。
+en	New: while spectating after death, press Enter to write last words. They appear in translucent blood red on the screen of the teammate you are watching.
+zh	新增：猎杀形态的郁子看见探索者时会不断尖叫。
+en	New: in her hunting form, Ikuko screams again and again while she can see an explorer.
+zh	修复：死亡后或观战时意外退出游戏，再次启动后无法回到对局继续观战。现在可通过主菜单的“重新加入对局”或房间列表直接回到对局观战。
+en	Fixed: a player who quit unexpectedly after dying or while spectating could not get back into the match to keep watching. Rejoin Match on the main menu, or the room in the room list, now takes you straight back to watching.
+zh	改动：结算页点击“返回房间”后直接回到房间，不再等待其他玩家。
+en	Changed: Back to Room on the results page now takes you straight back to the room without waiting for the other players.
+zh	改动：拾取地上的物品（包括钥匙）时，准星只需靠近物品即可。
+en	Changed: to pick up an item on the ground, keys included, the crosshair only needs to be near it.
+zh	改动：郁子扑击的距离缩短为原来的 80%，扑空后的僵直延长至 0.8 秒。
+en	Changed: Ikuko's pounce now covers 80% of its former distance, and a missed pounce leaves her unable to act for 0.8 seconds.
+zh	改动：探索者蹲下时，在郁子所在容器附近为她积累的能量减半。
+en	Changed: a crouching explorer near the container Ikuko hides in gives her half as much energy.
+zh	改动：坐在观战位的玩家不再参与是否跳过开场动画的选择。
+en	Changed: players on the spectator seats no longer take part in the vote to skip the opening scene.
+zh	修复：蹲下时画面高度不变，移动反复卡顿。
+en	Fixed: crouching did not lower the view, and moving while crouched kept stuttering.
+zh	修复：对准钥匙等地上的物品时，有时无法拾取，或拾取的判定位置不准确。
+en	Fixed: aiming at a key or another item on the ground sometimes would not pick it up, or picked it up from the wrong spot.
+zh	改善：网络丢包或波动时，自己的移动不再被频繁拉回。
+en	Improved: your own movement is no longer pulled back as often when the network drops or delays packets.
+
+[0.1.0-261205.0828	2026-12-05]
+zh	操作延迟降低：自己的移动在按键后立即显示，不再等待服务器回传；郁子的猎杀同样如此。
+en	Less input delay: your own movement now shows the moment you press a key instead of waiting for the server. The same holds for Ikuko's hunts.
+zh	郁子的抓人改为扑抓：猎杀中按左键向前扑出 3.5 米，途中不能转向，扑出途中贴近她身前的探索者即被抓住。扑空后的僵直缩短为 0.5 秒。
+en	Ikuko now catches by pouncing: during a hunt, the left mouse button throws her 3.5 metres forward with no turning on the way, and an explorer close in front of her during the pounce is caught. Recovery after a miss is now 0.5 seconds.
+zh	郁子在猎杀中可以按空格跳跃，高度与探索者相同。
+en	Ikuko can jump with Space during a hunt, as high as an explorer.
+zh	郁子在猎杀中能看到自己的双手；回到容器时，第一人称画面跟随她爬入。
+en	Ikuko now sees her own hands during a hunt, and her view follows her as she climbs back into a container.
+zh	能量按人数计算：8 米内同时出声的探索者越多，每人出声增加的能量越多，2 人为 1.5 倍，3 人为 2 倍，最多 5 人为 3 倍。分散在各处出声不受影响。
+en	Energy now counts the crowd: the more explorers making noise within 8 metres of each other, the more energy each one's noise gives Ikuko: 1.5 times for 2, twice for 3, up to 3 times for 5. Noise made far apart is not affected.
+zh	修复：通过对讲机说话时，能量按接收的对讲机数量重复增加。
+en	Fixed: talking over a walkie-talkie added energy once for every walkie-talkie that received it.
+zh	郁子开局时藏在二楼、储藏室、里间或客厅中随机的一个容器里。
+en	Ikuko now starts the match in a random container upstairs, in the storeroom, the inner room or the guest room.
+zh	新增 4 个容器：二楼北走廊两端各一个，一楼走廊东端一个，东檐廊北段一个。
+en	Four new containers: one at each end of the upstairs north hallway, one at the east end of the downstairs hallway and one on the north part of the east veranda.
+zh	郁子上下楼只能经由厨房东北角的两个容器以及一楼走廊、东檐廊的新容器，与二楼走廊的容器之间往返；前往土仓只能经由这四个容器和玄关的一个鞋柜。二楼走廊的容器可以前往附近房间的全部容器。
+en	Ikuko now moves between floors only through the two containers in the kitchen's north-east corner and the new ones in the downstairs hallway and on the east veranda, to and from the upstairs hallways. The storehouse is reached only from these four and one shoe cabinet in the entrance. Containers in the upstairs hallways lead to every container in the nearby rooms.
+zh	郁子的转移冷却从 25 秒开始，随探索者打开的锁减少，打开开局时六成的锁后降至 12 秒。
+en	Ikuko's move cooldown starts at 25 seconds and falls as explorers open padlocks, down to 12 seconds once six in ten of the match's padlocks are open.
+zh	郁子的房间栏分为一楼、二楼、土仓三行，能前往的房间排在前面并高亮，其余只能查看。查看房间时能看到房间里的探索者。
+en	Ikuko's room bar now has three rows: ground floor, upstairs and storehouse. Rooms she can move to come first and are highlighted; the others can only be looked into. Looking into a room shows the explorers in it.
+zh	窥视改为：躲藏时按住 R 1.5 秒，离她最近的存活探索者穿墙显示 5 秒。
+en	Peeking has changed: holding R for 1.5 seconds while hidden shows the nearest living explorer through walls for 5 seconds.
+zh	郁子的地图和容器轮廓上，上锁的容器带有锁形标记。
+en	Locked containers now carry a padlock mark on Ikuko's map and in her outlines.
+zh	东檐廊北端的玻璃门可以用室外钥匙打开，通往后院。室外钥匙增加为 3 把。
+en	The glass door at the north end of the east veranda now opens with a garden key and leads to the back yard. There are now 3 garden keys.
+zh	捕兽夹只对郁子生效，探索者踩上不再被夹住。
+en	Leghold traps now catch only Ikuko; explorers who step on them are no longer caught.
+zh	柴棚的柴每局全队共可取两次，取完后不再补充；每人一次仍只能携带一捆。
+en	Firewood can be taken from the woodshed twice per match by the whole team and is not restocked. Each explorer still carries one bundle at a time.
+zh	火化：点火后需要燃烧 45 秒（原为 30 秒），其间为最终猎杀。
+en	Cremation: the fire must now burn for 45 seconds after it is lit (was 30), and the final hunt lasts all that time.
+zh	井的线索已移除，打捞不再需要线索。
+en	The well clue is gone; salvaging no longer needs it.
+zh	金属探测仪的续航缩短为 120 秒；电池数量改为探索者人数乘 2。
+en	The metal detector now runs for 120 seconds on a charge; batteries are now twice the number of explorers.
+zh	对讲机改为按 T 开关，开启时按语音设置发话；续航缩短为 45 秒。说话中和对讲机的状态显示在右下角。
+en	The walkie-talkie now switches on and off with T; while it is on, you talk as your voice settings say. It now lasts 45 seconds. Talking and walkie-talkie status show at the bottom right.
+zh	被郁子抓住后获救或挣脱时，手电筒恢复被抓前的开关状态。
+en	After being freed or breaking free, your flashlight returns to how it was before you were caught.
+zh	地图打开时按 WASD 平移，空格回到自己的位置，地图上显示自己的箭头。地图和小地图上的门按颜色区分：绿色可通行，黄色需要钥匙，灰色无法打开。搜过但仍有物品的容器显示为蓝色。
+en	With the map open, WASD pans it and Space returns to your position, and the map shows your own arrow. Doors on the map and minimap are coloured: green open, yellow needs a key, grey will not open. Searched containers that still hold items show blue.
+zh	所有按键提示改为键帽样式；手持物品的说明改为右下角的一块底板。
+en	All key prompts now appear as keycaps, and the held item's description sits on one panel at the bottom right.
+zh	第一人称观战时可以看到队友的双手、手电筒和手中的物品。
+en	Spectating in first person now shows your teammate's hands, flashlight and the item in hand.
+zh	对局结束后可以返回房间：在结算页选择“返回房间”，全员选择后或结局开始 120 秒后，所有人回到原来的房间和座位，房主不变。
+en	After a match you can go back to the room: choose Back to Room on the results page. Once everyone has chosen, or 120 seconds after the ending began, everyone returns to the same room and seat, and the owner stays the owner.
+zh	房间新增两个观战席：坐在观战席上的玩家不参与对局，从探索者的视角观看整局；对局中不能说话，也听不到玩家的语音。
+en	Rooms now have two spectator seats. Players in them take no part in the match and watch it through the explorers' eyes; during the match they cannot talk or hear the players' voices.
+zh	结算：个人路线完成但未能生还时，评级提升一级。
+en	Results: completing your personal route without surviving now raises your rating by one grade.
+zh	结算页的“被带走”改为“永远留在这里”，观战时的标题改为“你永远留在了这里”。
+en	"Taken" on the results page is now "Here Forever", and the spectator title now reads "You will stay here forever".
+zh	亮度设置的最高值调低。
+en	The brightness setting's highest value is now lower.
+
+[0.1.0-261205.0039	2026-12-05]
+zh	新增：对局中意外断线后，可在约 3 分钟内通过主菜单的“重新加入对局”回到原来的对局，角色、位置和携带的物品均保留。断线期间角色停留在原地，仍可能被郁子抓住。
+en	New: after an unexpected disconnect during a match, you can return to the same match within about 3 minutes through Rejoin Match on the main menu. Your character, position and items are kept. While you are away, your character stays where it stood and can still be caught.
+zh	修复：一名玩家的游戏意外关闭后，房间内的其他玩家可能在约 30 秒后全部断开连接。
+en	Fixed: when one player's game closed unexpectedly, everyone else in the room could be disconnected about 30 seconds later.
+zh	修复：部分探索者的游戏会收到本不应获得的郁子的信息。
+en	Fixed: some explorers' games received information about Ikuko that they should not have.
+
+[0.1.0-261204.2133	2026-12-04]
+zh	语音默认改为开放麦，检测到说话声时才发送；按键说话（V）可在设置中选择。
+en	Voice now defaults to an open microphone, which only sends when it picks up speech. Push to talk (V) can be chosen in the settings.
+zh	郁子在猎杀中抓住探索者时不再一次扣除能量；处决期间按猎杀的速度消耗能量，能量耗尽时处决照常完成。
+en	Catching an explorer during a hunt no longer costs Ikuko a lump of energy. An execution drains energy at the hunting rate, and still completes if her energy runs out.
+zh	猎杀结束后，郁子沿路走回附近的容器并爬入，途中所有人都能看见，她仍会被符纸、武器和捕兽夹击中。
+en	When a hunt ends, Ikuko walks back to a nearby container and climbs in. Everyone can see her on the way, and talismans, weapons and leghold traps still hit her.
+zh	郁子抓住队友时，其他探索者可以对她使用背包里的符纸救下队友，猎杀随即结束。最终猎杀中只能救人，猎杀不会结束。
+en	When Ikuko has caught a teammate, another explorer can use a talisman from their bag on her to free them, which ends the hunt. In the final hunt this frees the teammate but the hunt goes on.
+zh	被抓住时可以用御守或符纸挣脱：在 3 秒内依次按下屏幕提示的 3 个键。
+en	A caught explorer can break free with an omamori or a talisman by pressing the 3 keys shown on screen within 3 seconds.
+zh	打开郁子藏身的容器时，在 1.5 秒内按下屏幕提示的键即可挣脱；需要身上带有御守或符纸，成功时消耗一个。
+en	Opening the container Ikuko hides in, an explorer can escape by pressing the key shown on screen within 1.5 seconds. This needs an omamori or a talisman, and uses one up.
+zh	有人在猎杀中被抓或打开了郁子的容器时，其他人的屏幕上方出现提示，被抓的人和郁子会隔墙显出轮廓。
+en	When someone is caught in a hunt or opens Ikuko's container, the others get a notice at the top of the screen, and the caught explorer and Ikuko show through walls.
+zh	“讨伐”路线的任务卡显示郁子当前的血量。
+en	The Slaying route's task card shows Ikuko's current health.
+zh	郁子转移：同一房间里的任意容器都可以前往；相邻房间只能前往离她最近的一个容器。
+en	Ikuko's moves: she can go to any container in the same room, but only to the nearest one in a neighbouring room.
+zh	郁子按数字键可以查看所有有容器的房间，每页九个，用滚轮翻页。
+en	Ikuko can look into every room with containers using the number keys, nine to a page, turning pages with the mouse wheel.
+zh	郁子按住 R 可以窥视离她最近的探索者的第一人称画面。
+en	Holding R, Ikuko can watch through the eyes of the nearest explorer.
+zh	背包改为 7 格；第一个信玄袋增加 2 格，第二个增加 1 格，最多 10 格。数字键 1 至 9 和 0 选择物品。
+en	The bag now has 7 slots. The first drawstring bag adds 2 and the second adds 1, up to 10. The number keys 1 to 9 and 0 pick items.
+zh	火柴和御守可以叠放。
+en	Matches and omamori now stack.
+zh	数量调整：符纸 4 张；御守为探索者人数减 2；电池为探索者人数乘 3；每盒散弹 2 发；胶卷一卷拍一张。
+en	Quantities: 4 talismans; omamori equal to the number of explorers minus 2; batteries equal to three times the number of explorers; 2 shells per box; one shot per roll of film.
+zh	对讲机每局固定两台。
+en	There are always two walkie-talkies in a match.
+zh	伤害提高：镰刀与木刀 20，柴刀 30，散弹每发 50。
+en	More damage: sickle and wooden sword 20, machete 30, each shotgun shell 50.
+zh	原来冷却 180 秒的物品改为 60 秒。
+en	Items that took 180 seconds to recharge now take 60.
+zh	宅子的平面图不再放在容器里，改为固定在山伏身上；山伏另外掉出提神药、御守、电池中的一到两样。
+en	The house plan is no longer in a container: the yamabushi always carries it, along with one or two of a tonic, an omamori and batteries.
+zh	金属探测仪标出直线距离最近的钥匙；开启时消耗电量，按住 R 更换电池，手持时按 F 开关。
+en	The metal detector marks the nearest key in a straight line. It uses power while on; hold R to change its batteries, and press F while holding it to switch it on or off.
+zh	猎枪改为单手持握，左手仍可使用手电筒。
+en	The shotgun is now held in one hand, so the flashlight stays in the other.
+zh	手持物品时，屏幕右侧显示它的用途和按键。
+en	The item in hand now shows its use and keys on the right of the screen.
+zh	身上有火柴时，标出最近的未点亮的廊灯；身上有钥匙时，标出它能打开的最近的容器或门。
+en	Carrying matches marks the nearest unlit lantern; carrying a key marks the nearest container or door it opens.
+zh	保险箱面板两侧列出试过的错误密码和已知的线索。
+en	The safe's panel lists the wrong codes already tried and the clues found so far.
+zh	廊灯照亮的范围更大，亮度更高。
+en	Lanterns light a wider area and burn brighter.
+zh	被处决后，背包里的物品散落在尸体旁。
+en	When an explorer is executed, the items in their bag fall beside the body.
+zh	打开郁子藏身的容器被带走时，身上的物品放进该容器，路线必需的物品优先，放不下的消失。
+en	An explorer taken from Ikuko's container leaves their items in it, items a route needs first; what does not fit is lost.
+zh	死者携带的普通钥匙、房间钥匙和室外钥匙回到宅内各处的钥匙点。
+en	Box, room and garden keys carried by the dead go back to key spots around the house.
+zh	玩家丢在地上的物品带有高亮，隔墙看不到。
+en	Items dropped on the floor are highlighted, but not through walls.
+zh	对局中显示玩家名，格式为“角色名（玩家名）”。
+en	Player names now show in matches, as “Character (Player)”.
+zh	观战时可以按 C 在第一人称和第三人称之间切换。
+en	While spectating, C switches between first and third person.
+zh	被带走的玩家之间可以语音交流，生还者和郁子听不到。
+en	Explorers who have been taken can talk to each other; the living and Ikuko cannot hear them.
+zh	修复：在大厅选中大辅时，他的手臂会穿过身体。
+en	Fixed: Daisuke's arm went through his body when he was chosen in the lobby.
+zh	修复：对局中切换到其他窗口或关闭保险箱面板后，键盘和鼠标有时会失去响应。
+en	Fixed: the keyboard and mouse could stop responding in a match after switching to another window or closing the safe's panel.
+zh	改善了在丢包较多的网络（例如部分校园网）中的连接稳定性。
+en	Connections hold up better on networks that lose packets, such as some campus networks.
+
+[0.1.0-261204.0447	2026-12-04]
+zh	游戏启动时自动检查更新，有新版本会先下载安装，再进入游戏。
+en	The game now checks for updates when it starts, and installs a new version before going on.
+zh	房间大厅里可以语音交流，正在说话的玩家名字旁显示麦克风标记。
+en	Players can talk in the room lobby; a microphone mark shows by the name of whoever is speaking.
+
+[0.1.0-261204.0104	2026-12-04]
+zh	首个测试版：在游戏自己的服务器上开房间或从房间列表加入。
+en	First test release: open a room on the game's own server, or join one from the room list.

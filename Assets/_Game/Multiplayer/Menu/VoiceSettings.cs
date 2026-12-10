@@ -3,18 +3,22 @@ using UnityEngine;
 
 namespace HakoOnna.Multiplayer
 {
-    // The voice's own settings (V1.3 10.2; UI proposal 5.4 left them for the voice): push-to-talk or an open
-    // microphone, how loud the others are, and which microphone. Kept like GameSettings' (same PlayerPrefs prefix),
+    // The voice's own settings (V1.3 10.2; UI proposal 5.4 left them for the voice): an open microphone or
+    // push-to-talk, how loud the others are, and which microphone. Kept like GameSettings' (same PlayerPrefs prefix),
     // and reset with them.
     internal static class VoiceSettings
     {
         private const string Prefix = "HakoOnna.Settings.";
 
+        internal const bool DefaultOpenMic = true;
+
         private static bool loaded, openMic;
         private static float volume;
         private static string microphone;
 
-        // False: talk while the push-to-talk key is held (the default). True: whenever the microphone hears enough.
+        // True: talk whenever the microphone hears enough. False: only while the push-to-talk key (V) is held. The open
+        // microphone is what a player who never chose gets (the user, 2026-12-04, after the first playtest; it was
+        // push-to-talk). Whoever chose before keeps their choice.
         internal static bool OpenMic
         {
             get { Load(); return openMic; }
@@ -69,7 +73,7 @@ namespace HakoOnna.Multiplayer
         {
             if (loaded) return;
             loaded = true;
-            openMic = PlayerPrefs.GetInt(Prefix + "VoiceOpenMic", 0) != 0;
+            openMic = PlayerPrefs.GetInt(Prefix + "VoiceOpenMic", DefaultOpenMic ? 1 : 0) != 0;
             volume = Mathf.Clamp01(PlayerPrefs.GetFloat(Prefix + "VoiceVolume", 1f));
             microphone = PlayerPrefs.GetString(Prefix + "VoiceMicrophone", "");
         }

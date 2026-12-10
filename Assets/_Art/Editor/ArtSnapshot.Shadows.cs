@@ -91,6 +91,11 @@ namespace HakoOnna.Art.EditorTools
             // 廊灯（2026-11-29，ArtSnapshot.Lamps.cs）
             foreach (var lv in LampViews()) yield return lv;
 
+            // 二楼中廊下的两个容器（2026-12-04，PlaytestPatch.cs）
+            foreach (var (name, eye, look) in HouseBlockoutGenerator.CorridorBoxViews()) yield return new ShadowView(name, eye, look);
+            // 走廊四个新容器、東縁側北门（2026-12-05，CorridorHubsPatch.cs）
+            foreach (var (name, eye, look) in HouseBlockoutGenerator.CorridorHubViews()) yield return new ShadowView(name, eye, look);
+
             // 六间大房间的微光：站在灯下那圈光的斜外面 3.2 m，看灯下的地面和家具
             var landmarks = GameObject.Find("House_Blockout/Lighting/Landmarks");
             if (landmarks == null) yield break;

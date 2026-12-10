@@ -30,6 +30,8 @@ namespace HakoOnna.Multiplayer
         private AudioSource squelch;
 
         internal NetworkPlayer Pawn { get; private set; }
+        // The room's lobby: no pawn, no place; heard the same everywhere (VoiceChat).
+        internal bool Flat { get; private set; }
         internal bool Radio { get; private set; }
         // Time.unscaledTime of the last frame that came, and whether a call is going on (radio: for the squelch).
         internal float HeardAt { get; private set; } = -10f;
@@ -38,7 +40,28 @@ namespace HakoOnna.Multiplayer
         internal ulong Speaker => lastSpeaker;
         internal float Level { get; private set; }
 
-        internal static VoiceStream Create(NetworkPlayer pawn, bool radio, AudioClip squelchClip)
+        // A lobby voice: under `parent`, flat (no 3D), no walls.
+        internal static VoiceStream CreateFlat(Transform parent)
+        {
+            var root = new GameObject("LobbyVoice");
+            root.transform.SetParent(parent, false);
+            var source = root.AddComponent<AudioSource>();
+            source.clip = Ones();
+            source.loop = true;
+            source.playOnAwake = false;
+            source.spatialBlend = 0f;
+            source.priority = 32;
+            var stream = root.AddComponent<VoiceStream>();
+            stream.Flat = true;
+            stream.source = source;
+            stream.step = Rate / (float)Mathf.Max(8000, AudioSettings.outputSampleRate);
+            stream.walls = root.AddComponent<AudioLowPassFilter>();
+            stream.walls.cutoffFrequency = 22000f;
+            source.Play();
+            return stream;
+        }
+
+        private static AudioClip Ones()
         {
             if (!ones)
             {
@@ -47,6 +70,12 @@ namespace HakoOnna.Multiplayer
                 for (int i = 0; i < data.Length; i++) data[i] = 1f;
                 ones.SetData(data, 0);
             }
+            return ones;
+        }
+
+        internal static VoiceStream Create(NetworkPlayer pawn, bool radio, AudioClip squelchClip)
+        {
+            Ones();
             var root = new GameObject(radio ? "RadioVoice" : "Voice");
             root.transform.SetParent(pawn.transform, false);
             var source = root.AddComponent<AudioSource>();

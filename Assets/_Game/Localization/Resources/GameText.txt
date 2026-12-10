@@ -51,6 +51,8 @@ item.Kokkuri	狐狗狸的纸	Kokkuri sheet	返工 7.15
 item.Camera	美穂的相机	Miho's camera	返工 7.13，名字【建议】
 item.CarKey	直樹的车钥匙	Naoki's car key	返工 7.13，名字【建议】
 item.Radio	对讲机	Walkie-talkie	返工 7.4
+item.Bandage	绷带	Bandage	2026-12-09，生命值
+item.FirstAidKit	急救箱	First-aid kit	2026-12-09，生命值
 
 # ---- 房间：room.<HouseGraph 里的 id>（文档 4.3）----
 room.Genkan	玄关	Entrance
@@ -85,7 +87,7 @@ landmark.表門	大门	Gate
 landmark.金庫	保险箱	Safe
 
 # ---- 左上角的面板（LocalSession）----
-session.loading	正在载入房子…	Loading house...
+session.loading	正在载入…	Loading...
 session.ready	本机服务器 127.0.0.1:{0}	Local server 127.0.0.1:{0}	{0} = 端口
 session.starting.host	正在创建主机…	Host starting...
 session.starting.server	正在启动服务器…	Server starting...
@@ -97,14 +99,14 @@ session.serverRunning	本机服务器运行中	Local server running
 session.hostConnected	主机已就绪	Host connected
 session.connected	已连接	Connected
 session.disconnected	已断开	Disconnected
-session.transportFailed	网络错误。请确认 {0} 端口没有被另一个本机服务器占用。	Transport failed. Check that another local server is not using port {0}.	{0} = 端口
+session.transportFailed	网络错误：端口 {0} 已被占用	Network error: port {0} is in use	{0} = 端口
 session.serverStopped	服务器已停止	Server stopped
-session.reject.solo	正在进行单人动画测试，无法加入。	Solo animation test.	服务器拒绝加入的原因：服务器发 key，客户端按自己的语言显示
-session.reject.hiderTaken	郁子已有人扮演。	Ikuko is already taken.	同上
-session.reject.full	五个出生点已全部占用。	All five spawn points are occupied.	同上
+session.reject.solo	单人测试中，无法加入	Solo test in progress	服务器拒绝加入的原因：服务器发 key，客户端按自己的语言显示
+session.reject.hiderTaken	郁子已有人扮演	Ikuko is taken	同上
+session.reject.full	出生点已满	All spawn points are taken	同上
 session.explorersVisible	可见的探索者：{0}	Explorers visible: {0}
 session.hiderHelp	郁子  |  瞄准 + E：转移   Tab：地图	Ikuko  |  Aim + E: transfer   Tab: map
-session.spectatorHelp	观战  |  ← → / 鼠标左右键：切换队友   鼠标：转动视角   Esc：菜单	Spectating  |  ← → / mouse buttons: switch   Mouse: look   Esc: menu
+session.spectatorHelp	观战  |  ← → / 鼠标左右键：切换队友   {0}：切换第一人称与第三人称   鼠标：转动视角   Esc：菜单	Spectating  |  ← → / mouse buttons: switch   {0}: first / third person   Mouse: look   Esc: menu	改：加了切换视角的键；{0} = 该键（【占位】默认 C）。只在开发面板里出现
 session.explorerHelp	WASD 移动 | Shift 奔跑 | 空格 跳跃 | {0} 地图 | Esc 菜单	WASD move | Shift run | Space jump | {0} map | Esc menu	{0} = 地图键
 session.itemHelp	1–9 / 滚轮：切换手持物品   |   F：手电筒   |   G：丢弃	1–9 / Wheel: Equip   |   F: Flashlight   |   G: Drop
 session.captureMouse	锁定鼠标	Capture mouse
@@ -122,6 +124,7 @@ session.quit	退出游戏	Quit Game
 # ---- 探索者的 HUD（NetworkPlayer）----
 hud.stamina	体力	Stamina
 hud.exhausted	体力耗尽	Exhausted
+hud.health	生命 {0}	Health {0}	2026-12-09：左下角，体力线下方；{0} = 生命值
 hud.emptyContainer	空  |  G：放入  /  E：关闭	Empty container  |  G: Store  /  E: Close
 hud.takeOrClick	E：取走  /  点击物品	E: Take  /  Click item	F 是手电，开箱拿东西改按 E（用户 2026-12-03）
 hud.close	关闭 [Esc]	Close [Esc]
@@ -133,11 +136,11 @@ hud.openDoor	E  |  开门	E  |  Open door
 hud.searchHint	E  |  按住搜索	E  |  Hold to search
 corpse.search	E  |  搜查遗体	E  |  Search the body	玄関的山伏，按 E 东西直接掉到地上（用户 2026-12-03）
 corpse.notesTitle	山伏的手记	The Yamabushi's Notes	山伏被搜过以后，看着他时在屏幕中间显示（返工 2.5；12-03 用户要求从左上挪到中间，不挡任务栏和队友栏）
-corpse.notes	有缘人见此字条，速离此地。这宅子里有个极凶的女鬼。贫僧带了符来镇她，却败了，怕是要命绝于此。\n贫僧还把三张符散在了宅中各处的箱柜里，望施主能找出来。她藏在哪只箱里，就把符贴在哪只箱上，能镇住她 {0} 秒。趁这时在同一只箱上再贴一张，便能将她彻底封住。不可随意贴符，否则符烧没了，女鬼也被惊动了。\n她出来拿人时，把符贴在她身上，能逼退她，救下被擒之人。施主若被她擒住，身上带着御守，尚有机会挣脱。	To whoever is meant to find this: leave this place at once. A ghost lives in this house, and she is vicious. I came with talismans to bind her and I failed. I think I will die here.\nI left three talismans hidden in boxes around the house. I pray you find them. Put one on the box she is hiding in and she is held for {0} seconds. While she is held, put a second on the same box and she is sealed for good. Do not stick talismans at random, or the talisman burns away and the ghost is roused.\nWhen she comes out to take someone, press a talisman on her. It drives her back and frees whoever she holds. If she seizes you and you carry an omamori, you may yet break free.	他临死前匆匆写给后来人的一段话，只是情报（返工 2.1、第 3 节的符纸规则）；\n 分段；{0} = sealSeconds。2026-12-03 用户自己写的底稿，润色后用户定稿（“按这版定”），换掉了之前的 8 条规则
+corpse.notes	有缘人见此字条，速离此地。这宅子里有个极凶的女鬼。贫僧带了符来镇她，却败了，怕是要命绝于此。\n贫僧还把四张符散在了宅中各处的箱柜里，望施主能找出来。她藏在哪只箱里，就把符贴在哪只箱上，能镇住她 {0} 秒。趁这时在同一只箱上再贴一张，便能将她彻底封住。不可随意贴符，否则符烧没了，女鬼也被惊动了。\n她出来拿人时，把符贴在她身上，能逼退她，救下被擒之人。施主若被她擒住，身上带着御守，尚有机会挣脱。	To whoever is meant to find this: leave this place at once. A ghost lives in this house, and she is vicious. I came with talismans to bind her and I failed. I think I will die here.\nI left four talismans hidden in boxes around the house. I pray you find them. Put one on the box she is hiding in and she is held for {0} seconds. While she is held, put a second on the same box and she is sealed for good. Do not stick talismans at random, or the talisman burns away and the ghost is roused.\nWhen she comes out to take someone, press a talisman on her. It drives her back and frees whoever she holds. If she seizes you and you carry an omamori, you may yet break free.	他临死前匆匆写给后来人的一段话，只是情报（返工 2.1、第 3 节的符纸规则）；\n 分段；{0} = sealSeconds。2026-12-03 用户自己写的底稿，润色后用户定稿（“按这版定”），换掉了之前的 8 条规则。2026-12-04：容器里的符纸从 3 张改成 4 张，这里只把“三张符”改成“四张符”（英文 three → four），别的字没动
 corpse.notesCry	危险！危险！危险！速速离去！	Danger! Danger! Danger! Get out!	手记最后一句，单独一行，字大一点，压在干了的暗红血渍上（用户 2026-12-03 定稿）
 hud.moving	正在靠近…	Moving into position...
 hud.searching	搜索中 {0}%	Searching {0}%	{0} = 0 到 100
-hud.unavailable	暂时无法搜索，松开后重试。	Unavailable. Release and try again.
+hud.unavailable	暂时无法搜索	Unavailable
 hud.unlockBox	E  |  按住开锁（普通钥匙 ×{0}）	E  |  Hold to unlock (box key ×{0})	{0} = 身上有几把普通钥匙
 hud.lockedBox	E  |  已上锁，需要普通钥匙	E  |  Locked. Needs a box key
 hud.unlockWith	E  |  按住开锁（{0}）	E  |  Hold to unlock ({0})	{0} = 钥匙的名字
@@ -151,9 +154,21 @@ safe.takeKey	E  |  取走大门钥匙	E  |  Take gate key
 safe.title	保险箱密码（4 位数字）	Safe combination (4 digits)
 safe.unlock	开锁	Unlock
 safe.close	关闭	Close
+safe.triedTitle	已试过的密码	Codes tried	保险箱界面左侧：全队试过的错误密码，最新的在最上
+safe.triedNone	尚无记录	None yet	还没有人试错过
+safe.triedEarlier	另有更早的 {0} 组	and {0} earlier	列不下时最后一行；{0} = 没列出来的组数
+safe.cluesTitle	线索	Clues	保险箱界面右侧：日记和日历页给出的线索（沿用 hud.ruledOut、hud.largestPlace）
+safe.cluesNone	尚无线索	No clues yet	还没有人读过日记或日历页
 
 # ---- 探索者的地图 ----
-map.help	{0} / Esc：关闭   右键：旋转视角   滚轮：缩放   Z / X / C：楼层	{0} / Esc: close   RMB: orbit   Wheel: zoom   Z / X / C: floors	{0} = 地图键
+map.help	{0} / Esc：关闭   WASD：移动地图   空格：回到自己   右键：旋转视角   滚轮：缩放   Z / X / C：楼层	{0} / Esc: close   WASD: move the map   Space: back to you   RMB: orbit   Wheel: zoom   Z / X / C: floors	{0} = 地图键
+map.you	你	You	Tab 地图上自己的箭头下面（2026-12-05）
+map.keyUnsearched	未搜索	Not searched	Tab 地图下方的图例（2026-12-05）：容器的颜色
+map.keyLeft	已搜索，仍有物品	Searched, items left
+map.keyEmpty	已搜索，已空	Searched, empty
+map.keyDoorOpen	门：可通行	Door: open
+map.keyDoorKey	门：需要钥匙	Door: needs a key
+map.keyDoorShut	门：无法打开	Door: will not open
 map.incinerator	焚烧炉	Incinerator	小地图和 Tab 地图上的任务点（返工 7.10）；井用 hud.wellMark，保险箱和大门用 landmark.*
 map.shed	柴棚	Woodshed	火化路线要放柴时，路线通到这里
 map.locked	门已上锁	Locked	路线被锁着的门挡住时，画到门口，门口写这个
@@ -162,12 +177,12 @@ map.floor1	二楼	2F
 map.soundWalk	行走、奔跑 {0} 米	Walk, run {0}m	Tab 地图上自己的声音范围（返工 7.10）；{0} = 米数
 map.soundCrouch	蹲行 {0} 米	Crouch {0}m	{0} = 米数
 map.north	北	N	小地图边上指北的字（返工 7.10）
-map.metres	{0} 米	{0}m	小地图上到目的地的路程和比例尺、Tab 地图上到目的地的路程；{0} = 米数
+map.metres	{0} 米	{0}m	小地图上到目的地的路程和比例尺、Tab 地图上到目的地的路程；屏幕上和地图上指引标记（最近的未点亮的灯、挂锁的容器、上锁的门）下面的路程；{0} = 米数
 
 # ---- 她的界面（NetworkHider、GhostSight）----
 hider.occupied	无法藏入	Occupied	要转移去的箱子这会儿不能藏
-hider.notAdjacent	无法从此处转移	Out of reach from here	地图上点了一次转移到不了的箱子（2026-12-03 起楼梯、后院只走固定的那一对）
-hider.denied	无法转移。	Transfer unavailable.
+hider.notAdjacent	无法从此处转移	Out of reach from here	改（只改说明）：地图上点了一次转移到不了的箱子；2026-12-04 起在只能查看、不能转移过去的房间里按 E 也显示这句
+hider.denied	无法转移	Transfer unavailable
 hider.recovering	恢复中 {0:F1} 秒	Recovering {0:F1}s	{0} = 还要等几秒；地图上显示在底部栏
 hider.wait	恢复中　{0} 秒	Recovering {0}s	准星下面的冷却倒计时，冷却中按 E 时变红（2026-12-03）；{0} = 还要等几秒（整数）
 hider.marker	{0} {1} 米	{0} {1}m	屏幕边上的箱子标记：{0} = 房间，{1} = 几米
@@ -182,8 +197,9 @@ hider.leadsUp	通往二楼	Leads upstairs	选中的箱子是楼梯口那一对�
 hider.leadsDown	通往一楼	Leads downstairs
 hider.leadsKura	通往土仓	Leads to the storehouse	玄关、厨房各有一个
 hider.leadsMain	通往主屋	Leads to the house
-hider.help	E：转移   1–9：查看相邻房间   右键或 S：返回   Tab：地图   Esc：菜单	E: transfer   1–9: look into a room   RMB or S: return   Tab: map   Esc: menu	W/A/D 和地图中键 2026-12-03 去掉
-hider.mapHelp	Tab：关闭   右键：旋转视角   滚轮：缩放   Z/X/C：楼层   左键：转移	Tab: close   RMB: orbit   Wheel: zoom   Z/X/C: floors   LMB: transfer
+hider.help	E：转移   1–9：查看房间   滚轮：翻页   按住 {0}：感知最近的探索者   右键或 S：返回   Tab：地图   Esc：菜单	E: transfer   1–9: look into a room   Wheel: next page   Hold {0}: sense the nearest explorer   RMB or S: return   Tab: map   Esc: menu	改：2026-12-05 窥视改为蓄力后高亮最近的探索者；{0} = 窥视键（默认 R）。数字键看所有有容器的房间（每页九个，滚轮翻页）
+hider.mapHelp	Tab：关闭   右键：旋转视角   滚轮：缩放   Z/X/C：楼层   左键：转移   按住 {0}：感知最近的探索者	Tab: close   RMB: orbit   Wheel: zoom   Z/X/C: floors   LMB: transfer   Hold {0}: sense the nearest explorer	改：2026-12-05 窥视改为蓄力后高亮；{0} = 窥视键（默认 R）
+hider.talk	{0}：与死者通话	{0}: talk to the dead	新（2026-12-05“现在死者能和郁子对话”）：接在郁子底栏按键说明的后面，只在语音设置为按键说话时显示；{0} = 说话键（默认 V）
 box.Oshiire	壁橱	Closet	她界面上的容器名，按场景里的名字（Oku_YofukuTansu_02 的中间一段）；hud.kind* 是相框里带冠词的那一套
 box.YofukuTansu	西式衣柜	Wardrobe
 box.ChaTansu	茶柜	Tea cabinet
@@ -194,11 +210,12 @@ box.Tsuzura	藤箱	Wicker trunk
 box.Komebitsu	米柜	Rice bin
 
 # ---- 死后观战（SpectatorView）----
-spectator.taken	你被带走了	You were taken	【建议】这句；结算页也用“被带走”（界面方案 5.4）
+spectator.taken	你永远留在了这里	You will stay here forever	用户 2026-12-05：“被带走”改为“永远留在这里”
 spectator.escaped	你离开了宅子	You left the house	走出大门以后的那张黑底字（保险箱路线）
-spectator.watching	观战：{0}	Spectating: {0}	{0} = 在看的队友的名
+spectator.watching	观战：{0}	Spectating: {0}	改（只改说明）：{0} = 在看的队友，角色名（玩家名），见 hud.nameWithPlayer
 spectator.switch	← →  切换队友	← →  Switch
 spectator.nobody	已无队友可观战	No teammates left to watch
+spectator.watcher	你正在观战	You are watching	2026-12-05 第二轮试玩第 26 点：坐观战位的人开局后的那张黑底字
 
 # ---- 主菜单（GameMenu，界面方案 3.1、5.4、8.5）----
 menu.titleTop	怪谈研究会的	怪谈研究会的	标题只有中文（原创性修改文档），两列都写中文；标题第一行
@@ -208,26 +225,38 @@ menu.join	加入房间	Join Room	游戏服务器上的房间列表，点一行�
 menu.solo	单人测试	Solo Test	只在编辑器和开发版显示：一个人直接开局，扮演大辅，没有郁子（LocalSession.StartSolo）
 menu.settings	设置	Settings
 menu.credits	制作人员	Credits
+menu.notes	公告	Update Notes	主菜单：更新公告（GameMenu.Notes.cs）
+notes.title	更新公告	Update Notes
+notes.version	版本 {0}　{1}	Version {0}, {1}	{0} = 版本号，{1} = 发布日期
+notes.unreleased	下一版（尚未发布）	Next version (not yet released)	只在编辑器和开发版里出现
+notes.newer	较新	Newer
+notes.older	较早	Older
+notes.none	暂无公告	No update notes
 menu.quit	退出游戏	Quit Game
 menu.version	版本 {0}	Version {0}	{0} = 游戏的版本号
 menu.loading	正在载入…	Loading...
 menu.leaving	正在离开…	Leaving...
-menu.hostNote	在本机创建房间，其他玩家输入你的地址即可加入。	Opens a room on this PC. The others join with your address.
+update.checking	正在检查更新…	Checking for updates...	启动时的自动更新（用户 2026-12-04），载入页上
+update.downloading	正在更新到 {0}：{1} / {2} MB	Updating to {0}: {1} / {2} MB	{0} = 新版本号，{1} = 已下载，{2} = 共要下载（MB）
+update.installing	正在安装更新…	Installing update...
+update.failed	更新失败：{0}	Update failed: {0}	{0} = 出错原因（英文，程序给的）
+update.retry	重试	Retry
+menu.hostNote	在本机创建房间	Host a room on this PC
 menu.name	名字	Name
 menu.port	端口	Port
 menu.create	创建房间	Create Room
 menu.back	返回	Back
-menu.joinNote	输入房间地址（IP 或域名）。端口不是 7777 时，在地址后加“:端口”。	Enter the room's address, an IP or a domain name. Add :port if the port isn't 7777.	7777 = LocalSession.Port
+menu.joinNote	输入房间地址（IP 或域名，可加“:端口”）	Enter the room address (IP or domain, optionally :port)	7777 = LocalSession.Port
 menu.address	地址	Address
 menu.addressHint	例如 192.168.1.20 或 example.com:7777	e.g. 192.168.1.20 or example.com:7777	地址栏空着时显示的提示
 menu.joinGo	加入	Join
-menu.badPort	端口须为 1 到 65535 之间的数字。	The port must be a number from 1 to 65535.
-menu.badAddress	地址格式有误。请输入 IP 或域名，可附加“:端口”。	Invalid address. Enter an IP or a domain name, optionally with :port.
+menu.badPort	端口无效（1–65535）	Invalid port (1–65535)
+menu.badAddress	地址无效	Invalid address
 menu.connecting	正在连接 {0}…	Connecting to {0}...	{0} = 地址
 menu.cancel	取消	Cancel
 menu.hostLocal	本机建房	Host on This PC	只在编辑器和开发版显示：在本机创建房间，其他玩家按地址加入
 menu.joinAddress	按地址加入	Join by Address	只在编辑器和开发版显示：输入 IP 或域名加入房间
-menu.createNote	在游戏服务器上创建房间，你将成为房主。	Opens a room on the game server, with you as its owner.
+menu.createNote	在游戏服务器上创建房间	Create a room on the game server
 menu.creating	正在创建房间…	Opening a room...
 menu.entering	正在进入 {0} 号房间…	Entering room {0}...	{0} = 房间号
 menu.roomsNumber	房间	Room	房间列表的表头
@@ -238,18 +267,21 @@ menu.roomsPing	延迟	Ping	房间列表的表头
 menu.roomNoName	未命名玩家	Unnamed player	房主没有填名字时
 menu.roomWaiting	等待中	Waiting	房间列表：还没开局，可以加入
 menu.roomStarted	对局中	In a match	房间列表：已经开局，不能加入
-menu.roomFull	已满	Full	房间列表：6 人已满，不能加入
-menu.roomVersion	版本不同	Other version	房间列表：服务器上的游戏版本和自己的不一样，不能加入
-menu.roomsAsking	正在查询游戏服务器…	Asking the game server...
-menu.roomsDown	无法连接到游戏服务器。	Can't reach the game server.
-menu.roomsNone	暂无房间。可在主菜单选择“开始游戏”创建房间。	No rooms yet. Choose Start Game on the main menu to open one.
+menu.roomFull	已满	Full	房间列表：8 人已满（对局 6 人加观战席 2 人），不能加入
+menu.roomVersion	版本不一致	Version mismatch	房间列表：服务器上的游戏版本和自己的不一样，不能加入
+menu.roomsAsking	正在获取房间列表…	Loading rooms...
+menu.roomsDown	无法连接服务器	Cannot reach the server
+menu.roomsNone	暂无房间	No rooms
+menu.rejoin	重新加入对局	Rejoin Match	主菜单第一项，只在本机记得一场掉线时仍在进行的对局期间出现；掉线后回到主菜单的提示框里也用作按钮（2026-12-04 掉线重连）
+menu.rejoining	正在重新加入对局…	Rejoining the match...	点了“重新加入对局”之后的连接页
+menu.returning	正在返回房间…	Returning to the room...	对局结束、全员返回房间时的连接页（2026-12-05 第 26 点）
 
 # ---- 大厅（GameMenu.Lobby，界面方案 3.3、8.5）----
 lobby.title	大厅	Lobby
-lobby.hostAddress	其他玩家可通过此地址加入：{0}	Others join at: {0}	{0} = 本机的地址和端口，几个之间用 / 隔开
+lobby.hostAddress	房间地址：{0}	Room address: {0}	{0} = 本机的地址和端口，几个之间用 / 隔开
 lobby.joined	已加入 {0}	Joined {0}	{0} = 房间的地址和端口
-lobby.portNote	不在同一局域网的玩家加入前，需在路由器上转发 UDP 端口 {0}。	Players outside your network need UDP port {0} forwarded on your router.	{0} = 端口
-lobby.serverRoom	游戏服务器 {0} 号房间	Room {0} on the game server	{0} = 房间号；从房间列表或“开始游戏”进入时显示
+lobby.portNote	外网玩家加入需转发 UDP 端口 {0}	Players outside your network need UDP port {0} forwarded	{0} = 端口
+lobby.serverRoom	{0} 号房间	Room {0}	{0} = 房间号；从房间列表或“开始游戏”进入时显示
 lobby.roster	座位	Seats
 lobby.empty	空位	Open
 lobby.owner	房主	Owner	先进房间的人；专用服务器上是第一个进来的玩家
@@ -260,18 +292,18 @@ lobby.start	开始	Start	房主的按钮
 lobby.ready	准备	Ready	其他人的按钮
 lobby.unready	取消准备	Cancel Ready
 lobby.leave	离开房间	Leave Room
-lobby.blocked.unseated	还有玩家未选座位	Someone hasn't picked a seat
-lobby.blocked.notReady	还有玩家未准备	Someone isn't ready
-lobby.blocked.noGhost	尚无人扮演郁子	Nobody is playing Ikuko yet
+lobby.blocked.unseated	有玩家未入座	Not everyone is seated
+lobby.blocked.notReady	有玩家未准备	Not everyone is ready
+lobby.blocked.noGhost	无人扮演郁子	No one is playing Ikuko
 lobby.blocked.fewExplorers	至少需要 {0} 名探索者	At least {0} explorers are needed	{0} = 最少人数（【占位】3）
-lobby.canStart	全员就绪，可以开始	Everyone is ready. You can start.
-lobby.pickSeat	请选择座位	Pick a seat
+lobby.canStart	全员已准备	Everyone is ready
+lobby.pickSeat	选择座位	Pick a seat
 lobby.waitOwner	等待房主开始	Waiting for the owner to start
-lobby.pressReady	选好后按“准备”	Press Ready when you have chosen
+lobby.pressReady	请点击“准备”	Press Ready
 lobby.waiting	正在进入房间…	Entering the room...
 lobby.devRules	开发版：有人入座即可开始	Development build: starts with whoever is seated	只在开发版出现
-lobby.leaveHost	你是房主。离开后房间将关闭，所有人返回主菜单。确定离开吗？	You are the host. If you leave, the room closes and everyone returns to the main menu. Leave?
-lobby.leaveAsk	确定离开房间吗？	Leave this room?
+lobby.leaveHost	离开后房间将关闭。确定离开？	The room will close. Leave?
+lobby.leaveAsk	确定离开房间？	Leave the room?
 lobby.leaveYes	离开	Leave
 lobby.card.Daisuke	中村大辅（21）	Daisuke Nakamura (21)	名字卡：全名和年龄、一句人设，用美术设定 6.1（界面方案 3.3）
 lobby.card.Miho	吉田美穗（20）	Miho Yoshida (20)
@@ -284,7 +316,11 @@ lobby.bio.Miho	研究会中最认真的成员，一心想拍下真正的灵异�
 lobby.bio.Kenta	被大辅强行拉来的新成员。胆量最小，一路上都想返回。	The new member Daisuke dragged along. The most easily scared, and wanting to go home the whole way.
 lobby.bio.Yuka	热衷讲述怪谈，喜欢起哄。这栋宅子的传闻正是由她带来。	Loves ghost stories and stirring things up. The rumour about this house came from her.
 lobby.bio.Naoki	四年级学长，开家中的车载大家前来。不信鬼神，为人冷静，善于照顾他人。	A fourth-year who drove everyone here in his family's car. Calm, no believer in ghosts, and the one who looks after the others.
-lobby.bio.ghost	藏身于宅中的容器，可在容器之间转移，能量足够时可现身猎杀。打开她藏身容器的人会被拖入其中。	She hides in the house's containers and moves between them, and comes out to hunt when she has the energy. Whoever opens the one she is in is dragged inside.	【建议】这句
+lobby.bio.ghost	藏身于宅中的容器，可在容器间转移，能量足够时现身猎杀。打开她所在容器的人会被拖入其中。	Hides in the house's containers and moves between them; comes out to hunt when her energy allows. Whoever opens her container is dragged inside.	【建议】这句
+lobby.watch1	观战席 1	Spectator 1	2026-12-05 第 26 点：她下面的两个观战位
+lobby.watch2	观战席 2	Spectator 2
+lobby.card.watch	观战席	Spectator Seat
+lobby.bio.watch	全程观战，不参与对局，无语音。	Watches the whole match without taking part. No voice chat.	【建议】观战者对局中不进语音，和走出大门的人一样
 
 # ---- 设置（GameMenu.Settings，界面方案 5.4、8.5）----
 settings.title	设置	Settings
@@ -331,11 +367,11 @@ settings.mapSound	显示声音范围	Show Sound Range
 
 # ---- 局内的 Esc 菜单（GameMenu.Pause，界面方案 5.4）----
 pause.title	菜单	Menu
-pause.note	联机游戏无法暂停，对局仍在进行。	Online play can't be paused. The match is still running.
+pause.note	对局进行中，无法暂停	The match cannot be paused
 pause.resume	继续	Resume
 pause.leave	离开对局	Leave Match
-pause.leaveHost	你是房主。离开后本局将结束，所有人返回主菜单。确定离开吗？	You are the host. If you leave, the match ends and everyone returns to the main menu. Leave?
-pause.leaveAsk	确定离开对局吗？离开后无法重新加入。	Leave the match? You can't come back to it.
+pause.leaveHost	离开后对局将结束。确定离开？	The match will end. Leave?
+pause.leaveAsk	离开后无法重新加入。确定离开？	You cannot rejoin. Leave?
 pause.leaveYes	离开	Leave
 
 # ---- 制作人员（GameMenu.Main）----
@@ -351,18 +387,19 @@ credits.thanks	感谢游玩	Thank you for playing
 # ---- 提示框（GameMenu，界面方案 5.4）----
 dialog.ok	确定	OK
 dialog.cancel	取消	Cancel
-dialog.version	游戏版本与房间不一致，无法加入。请双方更新到最新版本后重试。	Your game version doesn't match the room's. Both sides need the latest version.
-dialog.started	该房间的对局已经开始，无法加入。	That room's match has already started.
-dialog.full	房间已满（最多 6 人）。	The room is full (6 players at most).
-dialog.cannotHost	无法创建房间。该端口可能已被其他程序占用，请更换端口后重试。	Couldn't open the room. Another program may be using the port. Try a different one.
-dialog.cannotConnect	无法连接到该地址。请检查地址和端口，并确认房间仍然开放。	Couldn't connect to that address. Check the address and port, and that the room is still open.
-dialog.noAddress	找不到该地址。	That address couldn't be found.
-dialog.lost	与房间的连接已断开。	Lost the connection to the room.
-dialog.hostLeft	房主离开了，房间已经关闭。	The host left and the room has closed.
-dialog.serverDown	无法连接到游戏服务器，请稍后重试。	Couldn't reach the game server. Try again later.
-dialog.serverFull	游戏服务器上的房间已全部占用，请稍后重试。	Every room on the game server is in use. Try again later.
-dialog.serverVersion	游戏版本与游戏服务器不一致，无法创建房间。	Your game version doesn't match the game server's, so a room can't be opened.
-dialog.roomGone	无法进入该房间，房间可能已经关闭。	Couldn't enter the room. It may have closed.
+dialog.version	版本不一致，无法加入	Version mismatch
+dialog.started	对局已开始，无法加入	The match has already started
+dialog.full	房间已满	The room is full
+dialog.cannotHost	无法创建房间	Could not create the room
+dialog.cannotConnect	无法连接	Could not connect
+dialog.noAddress	找不到该地址	Address not found
+dialog.lost	与房间的连接断开	Disconnected from the room	掉线回到主菜单时的提示；对局仍在进行、可以回去时也用这一句，按钮“重新加入对局 / 取消”（用户 2026-12-06：“只保留 与房间的连接断开”）
+dialog.hostLeft	房间已关闭	The room has closed
+dialog.serverDown	无法连接服务器	Cannot reach the server
+dialog.serverFull	暂无空闲房间	No free rooms
+dialog.serverVersion	版本不一致，无法创建房间	Version mismatch
+dialog.roomGone	无法进入房间	Cannot enter the room
+dialog.rejoinGone	无法重新加入	Cannot rejoin	重新加入被服务器拒绝：保留时间已过、角色已死亡或逃出、对局已结束，或同一份游戏在别处重新加入而顶掉了这条连接
 
 # ---- 大门开场（GateIntro、GameMenu.Intro，界面方案 4.1、10.8）----
 intro.skip	按空格键跳过	Press Space to skip	所有人都按了才跳过（用户 2026-12-01）
@@ -374,7 +411,7 @@ result.title.Escape	离开宅子	Out of the House	按结局：有人从大门离
 result.title.Seal	封印	Sealed	符纸路线
 result.title.Burn	火化	Cremated	尸骨路线
 result.title.Kill	讨伐	Slain	击杀路线
-result.title.Taken	无人生还	No One Came Back	所有人都被带走
+result.title.Taken	无人生还	No One Came Back	所有人都永远留在这里
 result.line.Escape	至少一人从大门离开，宅内已无人留下。	At least one explorer got out through the gate, and no one is left inside.
 result.line.Seal	郁子被两张符纸彻底封印。	Two talismans sealed Ikuko for good.
 result.line.Burn	郁子的尸骨在焚烧炉中燃尽。	Ikuko's remains burned to ash in the incinerator.
@@ -382,27 +419,32 @@ result.line.Kill	郁子在猎杀中被武器击倒。	Ikuko was struck down with
 result.line.Taken	宅内无人生还，也无人从大门离开。	No one in the house survived, and no one got out through the gate.
 result.fate.Alive	生还	Survived
 result.fate.Escaped	离开	Got out
-result.fate.Taken	被带走	Taken
+result.fate.Taken	永远留在这里	Here Forever	用户 2026-12-05
 result.fate.Left	中途离开	Left the match
 result.rating	评价	Rating
 result.time	用时 {0}	Time {0}	{0} = 分:秒
 result.personal	个人路线完成	Personal route complete
+result.ghostTaken	带走 {0} / {1} 人	Took {0} of {1}	结算页郁子一行，2026-12-05：{0} = 她带走的人数，{1} = 计入的探索者（中途离开的不计）
 result.menu	返回主菜单	Main menu
+result.again	返回房间	Back to Room	2026-12-05 第 26 点：结算页的两个按钮
+result.leave	离开房间	Leave Room
+result.waiting	等待其他玩家（{0} / {1}）	Waiting for the others ({0} / {1})	点了返回房间以后；{0} = 已选择的人数，{1} = 房间里的人数
+result.againNote	{0} 秒后自动返回房间	Back to the room automatically in {0} s	{0} = 剩余秒数（结局开始后 120 秒）。2026-12-05 第三轮试玩第 4 点起点击返回房间即直接返回，不再等其他人
 result.skip	空格  |  跳过	Space  |  Skip	结局动画里
 
 # ---- 日记和尸骨火化路线（返工第 3 节第 4 条、2.2；NetworkPlayer.Remains.cs）----
 item.Firewood	柴	Firewood	返工 2.2，从薪棚拿
-hud.readHint	R  |  阅读	R  |  Read	手上拿着日记或井的线索时
+hud.readHint	R  |  阅读	R  |  Read	手上拿着日记或日历页时
 hud.ruledOut	已排除的数字：{0}	Digits ruled out: {0}	{0} = 读过的日记排除掉的数字，空格隔开
 hud.wellMark	井	Well	读了井的线索以后，井的位置上显示几秒
 hud.fitPart	E  |  安装{0}	E  |  Fit {0}	{0} = 滑轮、绳子或木桶
 hud.wellNeedsParts	缺少打捞部件	Salvage parts missing	井上三件没装齐
-hud.wellNeedsClue	需要先阅读井的线索	Read the well clue first	三件装齐了，但没有人读过井的线索
 hud.salvage	E  |  按住打捞	E  |  Hold to salvage
 hud.salvaging	打捞中 {0}%	Salvaging {0}%	{0} = 0 到 100
 hud.wellEmpty	尸骨已打捞	The remains have been salvaged	尸骨捞上来以后
 hud.takeWood	E  |  拿取柴	E  |  Take firewood
 hud.woodCarried	已持有柴	Already carrying firewood
+hud.woodGone	柴已取完	The woodshed is empty	柴房每局两捆，全队共用（用户 2026-12-05）
 hud.firePut	E  |  放入{0}	E  |  Put in {0}	{0} = 尸骨、柴、汽油或火柴
 hud.fireNeeds	需要{0}	Needs {0}	{0} = 焚烧炉下一步要的东西
 hud.fireBurning	焚烧中	Burning
@@ -411,36 +453,45 @@ hud.largestPlace	最大的数字位于第 {0} 位	The largest digit is in place 
 hider.energy	能量	Energy	她自己屏幕上的能量条（返工 7.17）
 hider.huntReady	按住 {0} 发动猎杀	Hold {0} to hunt	{0} = 按键
 hider.huntCooling	{0:F0} 秒后可再次猎杀	Hunt again in {0:F0}s	{0} = 还要等几秒
-hider.huntHelp	左键：抓人   E：开关门、回到容器   W/A/S/D：移动   Esc：菜单	LMB: grab   E: door, back into a container   W/A/S/D: move   Esc: menu
-hider.finalHelp	左键：抓人   E：开关门   W/A/S/D：移动   Esc：菜单	LMB: grab   E: door   W/A/S/D: move   Esc: menu	最终猎杀：回不了容器
+hider.huntHelp	左键：扑抓   空格：跳跃   E：开关门、回到容器   W/A/S/D：移动   Esc：菜单	LMB: pounce   Space: jump   E: door, back into a container   W/A/S/D: move   Esc: menu
+hider.finalHelp	左键：扑抓   空格：跳跃   E：开关门   W/A/S/D：移动   Esc：菜单	LMB: pounce   Space: jump   E: door   W/A/S/D: move   Esc: menu	最终猎杀：回不了容器
 hider.huntReturn	E  |  回到容器	E  |  Back into the container
 hider.huntHolding	处决中	Executing	抓住人到处决的 6 秒，下面的线是进度
 hider.finalHunt	最终猎杀	Final Hunt	尸骨路线点火后（返工 2.2）
 spectator.killed	你死了	You died	【建议】被猎杀处决后旁观时显示；在容器里被抓走的仍是 spectator.taken
+spectator.viewFirst	{0}  第一人称视角	{0}  First-person view	新（2026-12-04“死亡后可选第一人称或第三人称视角”）：观战时屏幕下方按键说明的一段，当前是第三人称时显示；{0} = 切换视角的键（【占位】默认 C）
+spectator.viewThird	{0}  第三人称视角	{0}  Third-person view	新：同上，当前是第一人称时显示
+spectator.talk	{0}  与其他死者和郁子通话	{0}  Talk to the other dead and Ikuko	改：2026-12-05“现在死者能和郁子对话”，郁子也在死者的频道里【建议】：被带走的人观战时按键说明的一段，只在语音设置为按键说话时显示；{0} = 说话键（默认 V）。逃出大门的人不显示
+spectator.lastWords	{0}  亡语	{0}  Last words	新（2026-12-05 第三轮试玩第 7 点“死者的亡语”）：死者观战时按键说明的一段；{0} = Enter
+lastWords.hint	亡语	Last words	死者按 Enter 后输入框上方的标题，只写“亡语”两个字（用户 2026-12-06：“不用写那么多用法”）；字会以半透明血红色浮现在被观战队友的屏幕中间一带，只有这名队友看得到（用户 2026-12-06），不显示是谁写的【建议】
 hud.sticking	贴符中 {0}%	Sticking {0}%	{0} = 0 到 100；返工 2.1，按住左键
 hud.drinking	服药中 {0}%	Drinking {0}%	提神药，返工 7.6
 hud.reloading	装弹中 {0}%	Reloading {0}%	猎枪，返工 2.6
 hud.swapping	更换电池中 {0}%	Changing battery {0}%	返工 7.9
 hud.settingTrap	布置中 {0}%	Setting {0}%	捕兽夹，返工 7.12
+hud.healing	包扎中 {0}%	Bandaging {0}%	2026-12-09，给自己用绷带或急救箱
+hud.healingMate	为队友包扎中 {0}%	Bandaging a teammate {0}%	2026-12-09，给队友用
+hud.healthFull	生命值已满	Health is full	2026-12-09
 hud.loadingFilm	装胶卷中 {0}%	Loading film {0}%	返工 7.13
 hud.gunEmpty	膛内无弹	The barrels are empty
-hud.noShells	没有可装填的散弹	No shells to load
+hud.noShells	没有散弹	No shells
 hud.noFilm	相机内没有胶卷	No film in the camera
 hud.filmLeft	当前胶卷尚未用完	The current roll is not used up
 hud.photoCaught	已拍到郁子	Ikuko is in the picture
 hud.photoNothing	照片中没有郁子	Ikuko is not in the picture
+hud.photoEnded	已拍到郁子，猎杀结束	Ikuko is in the picture. The hunt is over	用户 2026-12-06：拍到郁子结束她的猎杀
 hud.personalDone	个人路线完成	Personal route complete	返工 7.14
 hud.snared	被捕兽夹夹住	Caught in a trap
 hud.freed	已挣脱	Broke free	自救按键成功，返工第 3 节
 hud.thermoLow	寒暖计：低	Thermometer: low	返工 7.6：能量三档，只有带着的人看得到
 hud.thermoMid	寒暖计：中	Thermometer: middle
 hud.thermoHigh	寒暖计：高	Thermometer: high
-hud.needleDown	伏角计：指针下倾，郁子在楼下	Dip needle: the needle dips. Ikuko is downstairs	返工 7.6
-hud.needleLevel	伏角计：指针水平，郁子在同一楼层	Dip needle: the needle is level. Ikuko is on this floor
-hud.needleUp	伏角计：指针上扬，郁子在楼上	Dip needle: the needle rises. Ikuko is upstairs
-hud.mirrorFar	血银镜：仅镜面边缘有血，郁子距离远	Blood mirror: blood at the rim only. Ikuko is far away	返工 7.6
-hud.mirrorMid	血银镜：半面镜子有血，郁子距离中等	Blood mirror: blood over half the glass. Ikuko is at middle distance
-hud.mirrorNear	血银镜：整面镜子有血，郁子距离近	Blood mirror: blood over the whole glass. Ikuko is close
+hud.needleDown	伏角计：郁子在楼下	Dip needle: Ikuko is below	返工 7.6
+hud.needleLevel	伏角计：郁子在同一楼层	Dip needle: Ikuko is on this floor
+hud.needleUp	伏角计：郁子在楼上	Dip needle: Ikuko is above
+hud.mirrorFar	血银镜：远	Blood mirror: far	返工 7.6
+hud.mirrorMid	血银镜：中	Blood mirror: middle
+hud.mirrorNear	血银镜：近	Blood mirror: close
 hud.kindOshiire	壁橱	a closet	相框里的容器种类，名字【建议】；返工 7.8
 hud.kindYofukuTansu	西式衣柜	a wardrobe
 hud.kindChaTansu	茶柜	a tea cabinet
@@ -449,56 +500,63 @@ hud.kindTansu	抽屉柜	a chest of drawers
 hud.kindNagamochi	长木箱	a long chest
 hud.kindTsuzura	藤箱	a wicker trunk
 hud.kindKomebitsu	米柜	a rice bin
-hud.photoShows	相框照片显示郁子所在的容器：{0}	The photo shows the container Ikuko is in: {0}	{0} = 容器种类
-hud.photoEmpty	相框照片中没有容器：郁子不在容器内	The photo shows no container: Ikuko is out
-hud.kokkuriPoints	狐狗狸的纸：离郁子最近的探索者是{0}	Kokkuri sheet: the explorer nearest to Ikuko is {0}	{0} = 离她最近的探索者；返工 7.15
-hud.intelNothing	没有任何反应	Nothing happens	这一局没有郁子时
+hud.photoShows	相框：{0}	Photo frame: {0}	{0} = 容器种类
+hud.photoEmpty	相框：郁子不在容器内	Photo frame: Ikuko is out
+hud.kokkuriPoints	狐狗狸的纸：{0}	Kokkuri sheet: {0}	{0} = 离她最近的探索者；返工 7.15
+hud.intelNothing	无反应	No response	这一局没有郁子时
 hud.rescueKeys	按顺序按下	Press in order	被抓住时的自救按键，返工第 3 节
 hud.lightLamp	E  |  点灯	E  |  Light the lamp	返工 7.7
 hud.lampNeedsMatches	需要火柴	Needs matches
 hud.sealHolds	封印剩余 {0} 秒	Seal: {0}s left	{0} = 秒；返工 2.1
 hud.tonicWorks	药效中：奔跑不耗体力	Tonic: running costs no stamina
-hud.swapBattery	R  |  按住更换电池	R  |  Hold to change the battery	手电筒、对讲机，返工 7.9；电量只在背包那一格用图标和数字显示（用户 2026-12-03）
-hud.useRadio	{0}  |  按住使用对讲机通话（放在背包中亦可）	{0}  |  Hold to talk on the walkie-talkie (works from the bag)	返工 7.4，T 键用户 2026-12-03 定
-hud.voiceTalking	● 说话中	● Talking	语音，屏幕左下
+hud.useRadio	{0}  |  开关（背包中亦可）   R  |  按住更换电池	{0}  |  On / off (from the bag too)   R  |  Hold to change the battery	用户 2026-12-05：T 改为开关；{0} = 开关键（T）
+hud.voiceTalking	● 说话中	● Talking	语音，屏幕右下（用户 2026-12-05）
 hud.voiceRadio	● 对讲机	● Walkie-talkie	语音，返工 7.4
-hud.useOfuda	左键  |  按住：贴在容器上   单击：贴在近处的郁子身上	LMB  |  Hold: on a container   Click: on Ikuko, up close	键位【占位】
-hud.useTonic	左键  |  按住服下	LMB  |  Hold to drink
-hud.useTrap	左键  |  按住放置在地面上	LMB  |  Hold to set on the floor
-hud.useBlade	左键  |  挥击	LMB  |  Swing
-hud.useGun	左键  |  开火   R  |  装弹   膛内 {0}   备弹 {1}	LMB  |  Fire   R  |  Reload   Loaded {0}   Spare {1}	{0} = 枪里几发，{1} = 还能装几发
+hud.voiceToDead	● 说话中（仅死者可闻）	● Talking (the dead only)	新（2026-12-05“现在死者能和郁子对话”）：郁子说话时，她能量那一行的右端；活着的探索者听不到她
+hud.radioOn	对讲机已开启　{0}  |  关闭	Walkie-talkie on   {0}  |  Switch off	屏幕右下；{0} = 开关键（T）
+hud.radioOff	对讲机已关闭　{0}  |  开启	Walkie-talkie off   {0}  |  Switch on	屏幕右下；{0} = 开关键（T）
+hud.useOfuda	左键  |  对准容器按住 {0} 秒   左键  |  {1} 米内点击现身的郁子   E  |  救下被抓住的队友（背包中亦可）	LMB  |  Hold {0}s on a container   LMB  |  Click Ikuko within {1} m   E  |  Free a seized teammate (from the bag too)	改写原有的一条；{0} = 贴符要按住几秒，{1} = 贴身的距离；E 是 2026-12-04 加的救队友
+hud.useTonic	左键  |  按住 {0} 秒服下	LMB  |  Hold for {0}s to drink	改写原有的一条；{0} = 要按住几秒
+hud.useTrap	左键  |  按住 {0} 秒放置	LMB  |  Hold for {0}s to set	改写原有的一条；{0} = 要按住几秒
+hud.useBlade	左键  |  挥击（间隔 {0} 秒）	LMB  |  Swing (every {0}s)	改写原有的一条；{0} = 两次挥击之间的秒数
 hud.useIntel	左键  |  使用	LMB  |  Use
-hud.useCamera	左键  |  拍照   R  |  按住装胶卷   剩余 {0} 张	LMB  |  Shoot   R  |  Hold to load film   {0} left	{0} = 这卷还能拍几张
-hud.detectorOn	金属探测仪：已标出一把普通钥匙	Metal detector: a box key is marked	返工 7.6
+hud.useCamera	左键  |  拍照   R  |  按住 {0} 秒装胶卷	LMB  |  Take a picture   R  |  Hold {0}s to load film	改写原有的一条：{0} 原来是剩余张数，现在是装胶卷要按住几秒；剩余张数移到 hud.cameraShots
+hud.detectorOn	金属探测仪：已标记最近的钥匙	Metal detector: nearest key marked	改写原有的一条：现在标的是最近的一把
 hud.detectorNone	金属探测仪：未探测到钥匙	Metal detector: no key found
-hud.keyMark	钥匙	Key	金属探测仪标出的那把普通钥匙
 hud.routeEscape	逃出大门	Out of the Gate	任务栏的路线名，返工 7.11
 hud.routeSeal	符纸封印	The Seal
 hud.routeBurn	尸骨火化	The Cremation
 hud.routeKill	讨伐	The Slaying
 hud.taskSearch	搜索宅子	Search the house	一条路线都没有开启时
-hud.taskGateSafe	阅读日记排除数字，打开保险箱	Read the diaries to rule digits out, and open the safe	子任务的文字都是【建议】
+hud.taskGateSafe	打开保险箱	Open the safe	子任务的文字都是【建议】
 hud.taskGateKey	取出大门钥匙	Take the gate key
-hud.taskGateUnlock	用大门钥匙打开大门	Unlock the gate with the gate key
+hud.taskGateUnlock	打开大门	Unlock the gate
 hud.taskGateLeave	从大门离开	Leave by the gate
-hud.taskSealFirst	找到郁子藏身的容器，贴上第一张符纸	Find the container Ikuko hides in and stick the first talisman on it
-hud.taskSealSecond	封印结束前，在同一容器上贴第二张符纸（{0} 秒）	Stick the second talisman on the same container before the seal ends ({0}s)	{0} = 秒
+hud.taskSealFirst	在郁子藏身的容器上贴符纸	Stick a talisman on Ikuko's container
+hud.taskSealSecond	在同一容器上再贴一张符纸（{0} 秒）	Stick a second talisman on the same container ({0}s)	{0} = 秒
 hud.taskBurnParts	为井安装滑轮、绳子和木桶	Fit the pulley, the rope and the bucket to the well
-hud.taskBurnClue	找到并阅读井的线索	Find and read the clue about the well
 hud.taskBurnSalvage	在井边打捞尸骨	Salvage the remains from the well
 hud.taskBurnRemains	将尸骨放入焚烧炉	Put the remains in the incinerator
-hud.taskBurnWood	从柴棚取柴，放入焚烧炉	Take firewood from the shed and put it in the incinerator
+hud.taskBurnWood	将柴放入焚烧炉	Put firewood in the incinerator
 hud.taskBurnGasoline	将汽油倒入焚烧炉	Pour the gasoline into the incinerator
 hud.taskBurnLight	用火柴点燃焚烧炉	Light the incinerator with matches
 hud.taskBurnWait	存活至尸骨燃尽	Survive until the remains have burned
-hud.taskKill	在猎杀期间用武器击倒郁子，伤害可跨猎杀累积	Strike Ikuko down with weapons during a hunt; damage carries over between hunts	返工 7.11：直接告诉玩家可以打死她；2.6：只有猎杀中打得到，血跨猎杀累积
-hud.personalDaisuke	会长的责任：队友被郁子抓住时，用符纸将其救出	The President's Duty: free a seized teammate with a talisman	个人路线，返工 7.14；路线名【建议】
+hud.taskKill	在猎杀中击倒郁子（伤害累积）	Strike Ikuko down during hunts (damage carries over)	返工 7.11：直接告诉玩家可以打死她；2.6：只有猎杀中打得到，血跨猎杀累积
+hud.personalDaisuke	会长的责任：用符纸救出被抓住的队友	The President's Duty: free a seized teammate with a talisman	个人路线，返工 7.14；路线名【建议】
 hud.personalMiho	灵异照片：用相机拍下郁子	Proof on Film: photograph Ikuko with the camera
-hud.personalKenta	逃过一劫：在猎杀中被郁子近距离发现，并存活至该次猎杀结束	A Narrow Escape: survive a hunt in which Ikuko sees you up close
-hud.personalYuka	传闻的全貌：亲自进入宅内每个房间，且所有上锁的门均已打开	The Whole Story: walk into every room, with every locked door opened
+hud.personalKenta	逃过一劫：在猎杀中被郁子近距离发现后存活	A Narrow Escape: survive a hunt after Ikuko sees you up close
+hud.personalYuka	传闻的全貌：进入所有房间，且所有上锁的门均已打开	The Whole Story: enter every room, with every locked door opened
 hud.personalNaoki	返程：携带车钥匙从大门离开	The Drive Home: leave by the gate with the car key
 hud.personalFinished	{0}（已完成）	{0} (done)	{0} = 个人路线那一行
-hider.sealed	已被符纸封印，剩余 {0} 秒	Sealed by a talisman: {0}s left	她自己屏幕上；返工 2.1
+hider.sealed	封印中 {0} 秒	Sealed {0}s	她自己屏幕上；返工 2.1
+hider.page	滚轮：翻页（{0} / {1}）	Wheel: page {0} / {1}	改（2026-12-05）：底部栏房间第一行的右端，写出用滚轮翻页（滚轮画在键帽上）；数字键的房间每页九个；{0} = 当前页，{1} = 总页数（只有一页时不显示）
+hider.rowGround	一楼	Ground floor	新（2026-12-05）：底部栏房间第一行的行首
+hider.rowUpper	二楼	Upstairs	新（2026-12-05）：底部栏房间第二行的行首
+hider.rowKura	土仓	Storehouse	新（2026-12-05）：底部栏房间第三行的行首（主屋外的土蔵）
+hider.peekNobody	没有可感知的探索者	No explorer to sense	改（2026-12-05）：蓄力完成时宅子里已经没有活着的探索者
+hider.peekMarked	已感知：{0}（{1} 秒）	Sensed: {0} ({1} s)	新（2026-12-05）：窥视蓄力完成后左上角的说明；{0} = 被高亮的探索者（角色名与玩家名），{1} = 剩余秒数
+hider.huntReturning	正在返回容器	Returning to a container	郁子自己的屏幕：猎杀结束（自己按 E，或被队友的符纸打断）后由服务器带她跑回容器，这段时间不能操作，只能转视角
+hider.huntSpent	能量已耗尽，正在返回容器	Energy exhausted. Returning to a container	郁子自己的屏幕：能量用完后自动跑回步行距离最近的容器，这段时间不能操作，只能转视角
 hud.taskVoid	已作废	No longer possible	这条路线需要的东西已经没有了（返工 2.1、2.2、2.6）
 hud.tasksTitle	任务	Tasks	任务框的标题（返工 7.11 任务框，2026-12-03）
 hud.routeUnknown	？？？	???	任务框里还没开启的路线，和一条路线后面还没显示的步骤
@@ -507,3 +565,64 @@ hud.stepsLater	还有 {0} 步	{0} more steps	任务框太长时，后面的步�
 hud.personalTitle	个人路线	Personal route	任务框最下面，自己的个人路线（返工 7.14）
 hud.mateEscaped	已逃出	Escaped	右边队友栏，逃出大门的队友头像上贴的纸条（返工 7.11）【建议】
 hud.mateLeft	已离线	Offline	右边队友栏，退出游戏的队友【建议】
+hud.rescueKey	按下所示按键	Press the key shown	打开郁子所在的容器时的单键自救提示，显示在按键上方（2026-12-04；多键的那一行仍是 hud.rescueKeys）
+hud.rescueMate	E  |  以符纸救下{0}	E  |  Save {0} with a talisman	{0} = 被郁子抓住的队友的名字；背包里有符纸、郁子在符纸够得到的正前方时出现在准星下
+hud.caughtHunt	{0}被郁子抓住	{0} was seized by Ikuko	改（只改说明）：{0} = 被抓的人，角色名（玩家名），见 hud.nameWithPlayer；屏幕上方的提示，其他活着的探索者和观战者看到，持续到处决完成或被救下
+hud.caughtBox	{0}打开了郁子藏身的容器	{0} opened the container Ikuko was hiding in	改（只改说明）：{0} = 被抓的人，角色名（玩家名），见 hud.nameWithPlayer；屏幕上方的提示，其他活着的探索者和观战者看到，抓人演出期间显示
+hud.herHealth	郁子  {0} / {1}	Ikuko  {0} / {1}	讨伐路线任务卡里的一行：{0} = 当前血量，{1} = 满血
+hud.spanMinutes	{0} 分钟	{0} min	道具说明里的时长，整分钟时用；{0} = 分钟数
+hud.spanSeconds	{0} 秒	{0}s	道具说明里的时长，不是整分钟时用；{0} = 秒数
+hud.aboutFlashlight	照明。满电可持续 {0}。	Light. A full battery lasts {0}.	手持手电筒时屏幕右侧的用途说明（用户 2026-12-04）；{0} = 时长（hud.spanMinutes / hud.spanSeconds）
+hud.useFlashlight	F  |  开关（背包中亦可）   R  |  按住更换电池	F  |  On / off (from the bag too)   R  |  Hold to change the battery	手电筒的按键说明；三个空格隔开的是两组按键，太长时在两组之间换行
+hud.aboutBatteries	用于手电筒、对讲机和金属探测仪，每次更换消耗一个。	For the flashlight, the walkie-talkie and the metal detector. One per change.
+hud.aboutBandage	恢复 {0} 点生命值。	Restores {0} health.	{0} = 恢复量（用户 2026-12-09：40）
+hud.aboutFirstAid	生命值恢复至满。	Restores health to full.	用户 2026-12-09
+hud.useHeal	左键  |  按住 {0} 秒自己使用   右键  |  对准 {1} 米内的队友按住 {0} 秒	LMB  |  Hold {0}s on yourself   RMB  |  Hold {0}s on a teammate within {1} m	{0} = 要按住几秒，{1} = 米
+hud.useBatteries	R  |  手持上述物品时按住 {0} 秒	R  |  Hold for {0}s with one of those in hand	{0} = 换电池要按住几秒
+hud.aboutRadio	与携带对讲机的队友远距离通话。满电可通话 {0}。	Talk at a distance with teammates who carry a walkie-talkie. A full battery gives {0} of talk.	{0} = 时长
+hud.aboutDiary	阅读后，全队得知一个保险箱密码中没有的数字。一次性。	Reading it tells the team one digit not in the safe code. Single use.	按键一行沿用 hud.readHint
+hud.aboutCalendarPage	阅读后，全队得知保险箱密码中最大数字的位置。一次性。	Reading it tells the team where the largest digit of the safe code is. Single use.
+hud.aboutBoxKey	打开一个上锁的容器。	Opens one locked container.
+hud.useBoxKey	E  |  对准上锁的容器按住 {0} 秒（背包中亦可）	E  |  Hold {0}s on a locked container (from the bag too)	{0} = 开锁要按住几秒
+hud.aboutRoomKey	打开屋内一扇上锁的门。	Opens one locked door inside the house.
+hud.aboutGardenKey	打开一扇通往庭院的上锁玻璃门。	Opens one locked glass door to the garden.
+hud.useDoorKey	E  |  对准上锁的门按住 {0} 秒（背包中亦可）	E  |  Hold {0}s on the locked door (from the bag too)	房间钥匙和室外钥匙共用；{0} = 秒
+hud.aboutGateKey	打开大门，探索者可由此离开。	Unlocks the gate, the way out.
+hud.useGateKey	E  |  对准大门按住 {0} 秒（背包中亦可）	E  |  Hold {0}s on the gate (from the bag too)	{0} = 秒
+hud.aboutOfuda	贴在郁子藏身的容器上，封印她 {0} 秒，期间再贴一张即彻底封印；贴错容器则烧毁。贴在现身的郁子身上可将她击退；她抓住队友时贴上，可救下队友并结束猎杀（最终猎杀除外）。	On Ikuko's container it seals her for {0}s, and a second one within that time seals her for good; on a wrong container it burns. On Ikuko while she is out it throws her back; while she holds a teammate it frees them and ends the hunt (not the Final Hunt).	{0} = 一张符镇住她的秒数；队友的符纸救人后猎杀结束、她跑回容器（用户 2026-12-04）
+hud.aboutOmamori	被郁子抓住时，按提示按键挣脱：猎杀中 {0} 秒内依次按下，开箱时 {1} 秒内按下一次。消耗一个御守，没有时消耗一张符纸。	When Ikuko seizes you, press the keys shown to break free: in order within {0}s in a hunt, one key within {1}s at her container. Uses an omamori, or a talisman if you have none.	{0} = 猎杀中自救的秒数，{1} = 开到她的容器时那一个键的秒数（用户 2026-12-04）
+hud.useCarried	背包中即生效	Works from the bag	御守、寒暖计的使用方法一行
+hud.aboutTonic	体力恢复至满，{0} 秒内奔跑不耗体力。	Restores stamina to full; running costs none for {0}s.	{0} = 药效秒数
+hud.aboutDipNeedle	显示郁子在楼上、同层或楼下。使用时会发出声响。冷却 {0}。	Shows whether Ikuko is above, on this floor or below. Makes a sound. Cooldown {0}.	{0} = 时长；按键一行沿用 hud.useIntel
+hud.aboutBloodMirror	以镜面血迹显示与郁子的直线距离：{0} 米内为近，{1} 米内为中，其余为远。冷却 {2}。	The blood on the glass shows the distance to Ikuko: close within {0} m, middle within {1} m, otherwise far. Cooldown {2}.	{0}、{1} = 米，{2} = 时长
+hud.aboutThermometer	显示郁子的能量（低、中、高）。为高时她可发动猎杀。	Shows Ikuko's energy: low, middle or high. At high she can hunt.
+hud.aboutPhotoFrame	显示郁子藏身的容器种类；她不在容器内时，照片中没有容器。在她藏身处 {0} 米内使用会使她获得能量。冷却 {1}。	Shows the kind of container Ikuko hides in, or none when she is out. Used within {0} m of her, it gives her energy. Cooldown {1}.	{0} = 米，{1} = 时长
+hud.aboutKokkuri	指出离郁子最近的探索者。在她藏身处 {0} 米内使用会使她获得能量。冷却 {1}。	Names the explorer nearest to Ikuko. Used within {0} m of her, it gives her energy. Cooldown {1}.	{0} = 米，{1} = 时长
+hud.aboutMetalDetector	开启并手持时，隔墙标出最近的一把散落的普通钥匙、房间钥匙或室外钥匙。满电可持续 {0}。	On and in hand, it marks the nearest loose box key, room key or garden key through walls. A full battery lasts {0}.	用户 2026-12-06：也探测房间钥匙和室外钥匙（LocalSession.NearestKey），标记为钥匙图案
+hud.useMetalDetector	F  |  开关   R  |  按住更换电池	F  |  On / off   R  |  Hold to change the battery
+hud.aboutBlade	攻击现身的郁子：每次命中 {0} 点伤害，距离 {1} 米。	Strikes Ikuko while she is out: {0} damage a hit, reach {1} m.	柴刀、镰刀、木刀共用；{0} = 伤害，{1} = 米
+hud.aboutShotgun	射击现身的郁子：{1} 米内每发 {0} 点伤害，可装 {2} 发。装弹时手电筒熄灭。	Shoots Ikuko while she is out: {0} damage a shell within {1} m; holds {2}. The flashlight goes dark while reloading.	用户 2026-12-04：单手持枪，左手可用手电筒；{0} = 伤害，{1} = 米，{2} = 枪里能装几发
+hud.useShotgun	左键  |  开火   R  |  装弹	LMB  |  Fire   R  |  Reload	代替 hud.useGun（那一条不再使用）
+hud.gunShells	膛内 {0} 发   备弹 {1} 发	Loaded {0}   Spare {1}	手持猎枪时的状态一行；{0} = 枪里几发，{1} = 还能装几发
+hud.aboutShellBox	猎枪的弹药，每盒 {0} 发。	Ammunition for the shotgun, {0} shells to a box.	{0} = 每盒几发
+hud.useShellBox	R  |  手持猎枪时装弹	R  |  Reload with the shotgun in hand
+hud.aboutTrap	郁子踩中后 {1} 秒内速度降至 {0}%。仅触发一次，不影响探索者。	Slows Ikuko to {0}% for {1}s when she steps in it. Works once; explorers do not set it off.	用户 2026-12-05：只对郁子生效；{0} = 百分比，{1} = 秒
+hud.aboutCamera	拍下镜头前 {0} 米内现身的郁子，拍到即结束她的猎杀（最终猎杀除外）。拍照有闪光和快门声。每卷 {1} 张。	Photographs Ikuko, out of her container, within {0} m of the lens; a picture of her ends her hunt (not the Final Hunt). Each picture flashes and clicks. {1} pictures a roll.	{0} = 米，{1} = 每卷几张；用户 2026-12-06：拍到郁子结束她的猎杀（MatchRules.EndHuntByPhoto）
+hud.cameraShots	当前胶卷剩余 {0} 张	{0} left on this roll	手持相机时的状态一行；{0} = 这卷还能拍几张
+hud.aboutFilm	相机胶卷，每卷 {0} 张。	Film for the camera, {0} pictures a roll.	{0} = 每卷几张
+hud.useFilm	R  |  手持相机时按住 {0} 秒装入	R  |  Hold {0}s with the camera in hand to load	{0} = 要按住几秒
+hud.aboutMatches	点燃油灯或焚烧炉，每次消耗一盒。	Lights an oil lamp or the incinerator. One box each time.
+hud.useMatches	E  |  对准油灯或焚烧炉（背包中亦可）	E  |  Aim at an oil lamp or the incinerator (from the bag too)
+hud.aboutGasoline	焚烧尸骨所需。在尸骨和柴之后倒入焚烧炉。	Needed to burn the remains. It goes into the incinerator after the remains and the firewood.
+hud.aboutFirewood	焚烧尸骨所需，在尸骨之后放入焚烧炉。每局共两捆，每人一次只能携带一捆。	Needed to burn the remains; it goes in after the remains. Two armfuls a match, one carried at a time.	用户 2026-12-05：柴房每局只能取两次
+hud.aboutRemains	郁子的尸骨。最先放入焚烧炉，其后依次放入柴、汽油，并以火柴点燃。	Ikuko's remains. They go into the incinerator first, then the firewood and the gasoline, and a match lights it.
+hud.useAtFire	E  |  对准焚烧炉（背包中亦可）	E  |  Aim at the incinerator (from the bag too)	汽油、柴、尸骨共用
+hud.aboutWellPart	打捞部件。滑轮、绳子和木桶装齐后，可在井边打捞尸骨。	A salvage part. With the pulley, the rope and the bucket fitted, the remains can be salvaged at the well.	木桶、绳子、滑轮共用；井的线索已移除（2026-12-05）
+hud.useAtWell	E  |  对准井安装（背包中亦可）	E  |  Aim at the well to fit it (from the bag too)
+hud.aboutCarKey	{0}的个人路线物品：须由{0}本人带出大门。	{0}'s personal route: {0} must carry it out through the gate.	{0} = 直树（explorer.Naoki）
+hud.useCarKey	放在背包中带出大门	Carry it out through the gate in the bag
+hud.detectorOff	金属探测仪：未开启	Metal detector: off	手持探测仪、没按 F 打开时
+hud.detectorFlat	金属探测仪：电量耗尽	Metal detector: battery flat	没电时，打不开，也不标钥匙
+hud.nameWithPlayer	{0}（{1}）	{0} ({1})	新（2026-12-04“游戏内带上游戏ID”）：对局中提到探索者时的写法；{0} = 角色名，{1} = 玩家进房间时填的名字。没填名字（单人测试、快速启动）时只显示角色名，不用这一行
+hud.mateAway	连接中断	Disconnected	右边队友栏，掉线但席位仍保留的队友头像上贴的纸条；角色仍留在宅中原地
+hud.mateAwayLeft	{0} 秒	{0}s	同上，头像上方显示的席位保留剩余秒数；{0} = 秒

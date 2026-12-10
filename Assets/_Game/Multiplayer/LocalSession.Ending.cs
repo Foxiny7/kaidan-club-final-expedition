@@ -37,6 +37,13 @@ namespace HakoOnna.Multiplayer
             public Vector3 Fell;
             public float FellYaw;
             public ResultRow[] Rows = Array.Empty<ResultRow>();
+            // Her row (the user, 2026-12-05: “游戏结算新增一个郁子的评价”; MatchRules.GhostRating): only when a player
+            // played her (not the solo test). Everyone sees it.
+            public bool HasGhost;
+            public ulong GhostClient;
+            public string GhostName = "";
+            public int GhostTaken, GhostCounted;
+            public Rating GhostRating;
         }
 
         // Who plays whom this match; kept when a pawn or a connection goes.
@@ -89,6 +96,12 @@ namespace HakoOnna.Multiplayer
                     Rating = Rules.RatingOf(checked((int)pair.Key)),
                     PersonalRoute = Rules.PersonalRouteDone(checked((int)pair.Key)),
                 }).ToArray(),
+                HasGhost = hiderClient.HasValue,
+                GhostClient = hiderClient ?? 0,
+                GhostName = hiderClient.HasValue ? lobby?.Members.FirstOrDefault(member => member.Id == hiderClient.Value)?.Name ?? "" : "",
+                GhostTaken = Rules.GhostTaken,
+                GhostCounted = Rules.GhostCounted,
+                GhostRating = Rules.GhostRating,
             };
             using (var writer = new FastBufferWriter(1024, Allocator.Temp))
             {
@@ -108,6 +121,15 @@ namespace HakoOnna.Multiplayer
                     writer.WriteValueSafe((byte)row.Fate);
                     writer.WriteValueSafe((byte)row.Rating);
                     writer.WriteValueSafe(row.PersonalRoute);
+                }
+                writer.WriteValueSafe(info.HasGhost);
+                if (info.HasGhost)
+                {
+                    writer.WriteValueSafe(info.GhostClient);
+                    writer.WriteValueSafe(info.GhostName);
+                    writer.WriteValueSafe(info.GhostTaken);
+                    writer.WriteValueSafe(info.GhostCounted);
+                    writer.WriteValueSafe((byte)info.GhostRating);
                 }
                 foreach (ulong client in manager.ConnectedClientsIds)
                     if (client != manager.LocalClientId)
@@ -143,6 +165,16 @@ namespace HakoOnna.Multiplayer
                     info.Rows[i].Fate = (Fate)fate;
                     info.Rows[i].Rating = (Rating)rating;
                 }
+                reader.ReadValueSafe(out info.HasGhost);
+                if (info.HasGhost)
+                {
+                    reader.ReadValueSafe(out info.GhostClient);
+                    reader.ReadValueSafe(out info.GhostName);
+                    reader.ReadValueSafe(out info.GhostTaken);
+                    reader.ReadValueSafe(out info.GhostCounted);
+                    reader.ReadValueSafe(out byte ghostRating);
+                    info.GhostRating = (Rating)ghostRating;
+                }
                 ShowEnding(info);
             }
             catch (OverflowException) { }
@@ -152,6 +184,7 @@ namespace HakoOnna.Multiplayer
         {
             if (MatchOver) return;
             Ended = info;
+            EndingBegan();   // the way back to the room (LocalSession.Again.cs)
             // Each screen plays the ending's picture and then shows the results (not on a server without a screen).
             EndingCinematic.Play(this, info);
         }

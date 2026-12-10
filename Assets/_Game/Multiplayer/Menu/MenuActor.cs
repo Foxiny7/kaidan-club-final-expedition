@@ -32,6 +32,12 @@ namespace HakoOnna.Multiplayer
 
         // 【建议】 Tuned on the menu shots.
         private static readonly Gaze AtCamera = new Gaze(1f, .35f, 1f, 1f, .5f);   // the room: the one on the card
+        // Daisuke on the card: head and eyes only. His right arm stays on the gate with the flashlight, and a chest
+        // turned to the camera behind him dragged that arm across his body (the user, 2026-12-04).
+        private static readonly Gaze TorchAtCamera = new Gaze(1f, 0f, 1f, 1f, .5f);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal static bool ShotOldTorchGaze;   // the menu shots: the look before the fix, to compare
+#endif
         private static readonly Gaze Glance = new Gaze(.9f, .25f, .9f, 1f, .5f);
         private static readonly Gaze TorchGaze = new Gaze(.75f, .3f, .8f, 1f, .5f);
         private static readonly Gaze TalkGaze = new Gaze(.6f, .1f, .6f, 1f, .5f);
@@ -236,7 +242,10 @@ namespace HakoOnna.Multiplayer
             }
             if (Highlighted && stage.View)
             {
-                gaze = AtCamera;
+                gaze = role == Role.Torch ? TorchAtCamera : AtCamera;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (ShotOldTorchGaze) gaze = AtCamera;
+#endif
                 return stage.View.transform.position;
             }
             switch (role)

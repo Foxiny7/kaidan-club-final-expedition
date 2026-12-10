@@ -37,7 +37,7 @@ Shader "Hidden/Hako/MinimapCompose"
             float4 _Sound;      // step range (m); ripple phase 0..1; strength (0: not moving); 0
             float _BoxCount;
             float4 _Boxes[64];  // centre x, z; half size x, z
-            float4 _BoxState[64]; // x: 1 unopened, 2 opened
+            float4 _BoxState[64]; // x: 1 unopened, 2 opened (empty), 3 opened with things left (2026-12-05)
             float _SegCount;
             float4 _Segs[64];   // a.x, a.z, b.x, b.z
             float4 _SegInfo[64]; // distance along the way at a; strength (other floors fainter); which way (0 / 1); 0
@@ -48,6 +48,7 @@ Shader "Hidden/Hako/MinimapCompose"
             static const float3 Ink = float3(.016, .018, .026);
             static const float3 Amber = float3(.96, .72, .24);
             static const float3 Jade = float3(.36, .8, .6);
+            static const float3 Blue = float3(.36, .6, 1.0);
 
             struct v2f
             {
@@ -123,7 +124,12 @@ Shader "Hidden/Hako/MinimapCompose"
                     float d = Box(w - b.xy, b.zw) - .04;
                     float fill = saturate(-d / mpp + .5);
                     float ring = saturate(1.1 - abs(d + mpp * .8) / mpp);
-                    if (_BoxState[k].x > 1.5)
+                    if (_BoxState[k].x > 2.5)
+                    {
+                        col = lerp(col, Blue * .55, fill * .55);
+                        col = lerp(col, Blue, ring);
+                    }
+                    else if (_BoxState[k].x > 1.5)
                     {
                         col = lerp(col, Jade * .55, fill * .45);
                         col = lerp(col, Jade, ring);

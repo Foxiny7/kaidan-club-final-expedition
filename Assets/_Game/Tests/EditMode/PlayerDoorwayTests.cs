@@ -129,6 +129,9 @@ namespace HakoOnna.Tests
         // Out to the garden and back again: the engawa is 0.55 m above the yard, so an invisible ramp lies over the step stone.
         [TestCase("GlassDoor_Engawa_1", 30f, 2.3835f, 30f, -2.24f)]
         [TestCase("GlassDoor_EngawaE_1", 34.9264f, 9f, 39.55f, 9f)]
+        // 2026-12-05: the east engawa's north door to the back yard takes a garden key too.
+        // Two leaves: the east one slides over the west one, so the way through is x 35.94–36.69.
+        [TestCase("GlassDoor_EngawaE_0", 36.315f, 18.2447f, 36.315f, 22.26f)]
         public void UnlockedGardenGlassDoorLetsPlayerOutAndBack(string doorName, float x, float z, float endX, float endZ)
         {
             var door = house.GetRootGameObjects()[0].transform.Find("Doors/" + doorName).GetComponent<HakoOnna.Art.DoorVisual>();
@@ -223,7 +226,7 @@ namespace HakoOnna.Tests
         {
             var root = house.GetRootGameObjects()[0].transform;
             var containers = root.Find("Containers");
-            Assert.AreEqual(45, containers.childCount);
+            Assert.AreEqual(51, containers.childCount);   // 45 until 2026-12-04, then 47; four corridor boxes more on 2026-12-05
             var occupied = new System.Collections.Generic.List<Bounds>();
             var walls = root.Find("Structure").GetComponentsInChildren<BoxCollider>();
             foreach (Transform item in containers)

@@ -23,9 +23,12 @@ namespace HakoOnna.Multiplayer
         {
             BoxUnlocked, DoorUnlocked, GateUnlocked, MapFound, BoxRattled, GateRattled,
             // The diaries and the remains route (LocalSession.Remains.cs).
-            DigitRuledOut, WellRevealed, WellPartFitted, RemainsRaised, FireFed, LargestPlaceKnown,
+            // WoodTaken took the old WellRevealed's place (the well clue is gone, 2026-12-05): id = armfuls taken so far.
+            DigitRuledOut, WoodTaken, WellPartFitted, RemainsRaised, FireFed, LargestPlaceKnown,
             // The talismans, the lamps, the routes' tasks and the traps (LocalSession.Items.cs).
             OfudaWasted, OfudaSealed, SealBroken, OfudaBanished, LampLit, LampOut, RouteOpened, TrapSprung, RouteVoided,
+            // A container went empty / holds something again (LocalSession.BoxHolds.cs, the user 2026-12-05).
+            BoxEmptied, BoxFilled,
         }
 
         // V1.4 3.3: the rooms a match may lock, each with its one door to the corridor.
@@ -33,8 +36,11 @@ namespace HakoOnna.Multiplayer
         {
             ("Nando", "Door_Nando_Rouka"), ("Benjo", "Door_Rouka_Benjo"), ("Furo", "Door_Rouka_Furo"),
         };
-        // V1.4 3.4: the two glass doors a garden key opens. The other locked doors of the house only rattle.
-        private static readonly string[] GardenDoors = { "GlassDoor_Engawa_1", "GlassDoor_EngawaE_1" };
+        // V1.4 3.4: the glass doors a garden key opens. The other locked doors of the house only rattle.
+        // The user, 2026-12-05: the east engawa's north door to the back yard (GlassDoor_EngawaE_0) takes one too.
+        private static readonly string[] GardenDoors = { "GlassDoor_Engawa_1", "GlassDoor_EngawaE_1", "GlassDoor_EngawaE_0" };
+        // The two of them that open on the main garden, where the well is (the remains route).
+        private static readonly string[] MainGardenDoors = { "GlassDoor_Engawa_1", "GlassDoor_EngawaE_1" };
 
         private Transform[] keySpots = Array.Empty<Transform>();
         private string[] keySpotGroups = Array.Empty<string>();
@@ -45,7 +51,8 @@ namespace HakoOnna.Multiplayer
         // The seed every screen lays a container's things out by (ContainerVisual.ShuffleItemSlots).
         internal int LootSeed { get; private set; }
         internal HouseGate Gate { get; private set; }
-        // Rework 7.10: the house plan was found, so everyone's map works.
+        // Rework 7.10: the house plan was found, so everyone's map works. It lies on the yamabushi (2026-12-04), not in
+        // a container, and is picked up off the floor (NetworkPlayer.Ground.cs).
         internal bool TeamHasMap { get; private set; }
         // The map works once the plan is found; in the quick launches, which place nothing, from the start.
         internal bool MapAvailable => LootSeed == 0 || TeamHasMap;
@@ -83,7 +90,7 @@ namespace HakoOnna.Multiplayer
             return null;
         }
 
-        // Every match starts from the house as the scene has it: no padlocks, the three room doors unlocked, the two
+        // Every match starts from the house as the scene has it: no padlocks, the three room doors unlocked, the
         // garden doors locked, the gate shut.
         private void ResetLoot()
         {
@@ -119,6 +126,7 @@ namespace HakoOnna.Multiplayer
             Rules = new MatchRules(Config.ToRulesSettings(), ItemKind.Gasoline);
             SetUpHunt();
             SetUpItems();
+            SetUpDrops();   // what the taken leave behind (LocalSession.Drops.cs)
             // The safe's code: four different digits; the six diaries name the other six (MatchRules.Routes.cs).
             Rules.SetSafeCode(new System.Random(UnityEngine.Random.Range(1, int.MaxValue)));
             if (!place)
@@ -283,7 +291,7 @@ namespace HakoOnna.Multiplayer
 
         private void ApplyHouseEvent(HouseEvent what, int id)
         {
-            if (ApplyRemainsEvent(what, id) || ApplyItemEvent(what, id)) return;
+            if (ApplyRemainsEvent(what, id) || ApplyItemEvent(what, id) || ApplyHoldsEvent(what, id)) return;
             switch (what)
             {
                 case HouseEvent.BoxUnlocked:

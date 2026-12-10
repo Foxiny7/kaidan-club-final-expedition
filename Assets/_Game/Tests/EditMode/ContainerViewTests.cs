@@ -72,7 +72,7 @@ namespace HakoOnna.Tests
                     box.SetOpenImmediate(false);
                     Assert.IsTrue(before.All(pair => pair.Value == pair.Key.localToWorldMatrix), cabinet.name);
                 }
-                Assert.AreEqual(45, boxes.Length);
+                Assert.AreEqual(51, boxes.Length);   // 45 until 2026-12-04, then 47 (two in the upstairs corridor); 51 since 2026-12-05 (four corridor boxes)
                 Assert.That(failures, Is.Empty, string.Join("\n", failures));
             }
             finally

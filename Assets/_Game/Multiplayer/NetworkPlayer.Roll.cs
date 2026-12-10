@@ -22,6 +22,7 @@ namespace HakoOnna.Multiplayer
         [Rpc(SendTo.Owner)]
         private void PlayRollRpc(byte sector, byte level)
         {
+            if (!IsOwner) return;   // a pawn the server keeps for a lost connection (NetworkPlayer.Rejoin.cs)
             PlayRollCue(config, playerCamera.transform.position, sector, level);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             ReceivedRolls++;

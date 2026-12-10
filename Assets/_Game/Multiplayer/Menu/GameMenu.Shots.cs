@@ -65,6 +65,19 @@ namespace HakoOnna.Multiplayer
             // The camera glides over to the room's framing first.
             yield return Wait(2.2f);
             yield return Shot(folder, "08_lobby_empty");
+            // Each of the five on the card in turn, looking at the camera (Daisuke first with the look he had before
+            // 2026-12-04, to compare).
+            MenuActor.ShotOldTorchGaze = true;
+            session.Ask(LobbyRules.Ask.Seat, 0);
+            yield return Wait(2.5f);
+            yield return Shot(folder, "08a_card_0_before");
+            MenuActor.ShotOldTorchGaze = false;
+            for (int seat = 0; seat < LobbyRules.ExplorerSeats; seat++)
+            {
+                session.Ask(LobbyRules.Ask.Seat, seat);
+                yield return Wait(2.5f);
+                yield return Shot(folder, "08b_card_" + seat);
+            }
             session.Ask(LobbyRules.Ask.Seat, 1);
             yield return Wait(.5f);
             Select(lobby, 3, true);
@@ -82,6 +95,12 @@ namespace HakoOnna.Multiplayer
             foreach (var other in others) session.Room.Leave(other.id);
             Select(lobby, LobbyRules.GhostSeat, true);
             yield return Shot(folder, "10_lobby_ghost");
+            // The two watch seats (2026-12-05): one taken by a made-up player, the card of the other.
+            session.Room.Join(9005, "Watcher");
+            session.Room.TakeSeat(9005, LobbyRules.FirstWatchSeat);
+            Select(lobby, LobbyRules.FirstWatchSeat + 1, true);
+            yield return Shot(folder, "10b_lobby_watch");
+            session.Room.Leave(9005);
             ConfirmLeaveRoom();
             yield return Shot(folder, "11_lobby_leave");
             Pop();

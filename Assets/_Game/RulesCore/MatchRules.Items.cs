@@ -10,35 +10,53 @@ namespace HakoOnna.Rules
         // The talisman on her container (rework 2.1).
         public double SealSeconds = 20;
 
-        // Freeing oneself while she holds one (rework section 3): the keys, in order, within the time.
-        public double SelfRescueSeconds = 2;
+        // Freeing oneself while she holds one (rework section 3): the keys, in order, within the time
+        // (the user, 2026-12-04: “改成按顺序在3秒内按完”; it was 2; 2026-12-09: 60 % of it, “QTE的输入时间改成原来的60％”).
+        public double SelfRescueSeconds = 1.8;
         public double SelfRescueGrace = .25;      // on top, for the network's delay
         public int SelfRescueKeyCount = 3;
         public int SelfRescueKeys = 4;            // how many different keys the row is drawn from (Q, E, R, F)
 
+        // Freeing oneself at the container she hides in (MatchRules.OpenRescue.cs; the user, 2026-12-04:
+        // “开箱开到郁子有QTE 改成1.5秒内的 按一个按键”): one of the same keys within the time.
+        public double OpenRescueSeconds = .9;     // 2026-12-09: 60 % of the 1.5 s
+        public double OpenRescueGrace = .25;      // 【占位】 on top, for the network's delay
+        // 【建议】 Only with a charm or a talisman in the bag, and it is spent, as in a hunt. Off: anyone gets the
+        // key, and nothing is spent.
+        public bool OpenRescueNeedsCharm = true;
+
         // The tonic (rework 7.6): running costs nothing for this long.
         public double TonicSeconds = 15;
 
+        // Healing (MatchRules.Healing.cs; the user, 2026-12-09: “绷带回40滴血 急救箱回满”). The holds are 【建议】.
+        public int BandageHealth = 40;
+        public double BandageSeconds = 3;
+        public double FirstAidSeconds = 6;
+        public double HealReach = 2;              // a teammate this close, aimed at
+
         // The things that tell something about her (rework 7.6, 7.8, 7.15): how long before each can be used again.
+        // The mirror, the frame and the sheet waited three minutes until the first playtest (the user, 2026-12-04: one).
         public double DipNeedleCooldown = 60;
-        public double BloodMirrorCooldown = 180;
-        public double PhotoFrameCooldown = 180;
-        public double KokkuriCooldown = 180;
+        public double BloodMirrorCooldown = 60;
+        public double PhotoFrameCooldown = 60;
+        public double KokkuriCooldown = 60;
         // The thermometer's middle step (rework 7.6): enough for the special transfer, which is not built yet.
         public double TransferThreshold = 30;
 
-        // The weapons (rework 2.6): what a blow takes off her, and how soon the next one comes.
-        public double KamaDamage = 2, KamaSeconds = 1;     // no faster than the approved swings (ExplorerHands)
-        public double BokkenDamage = 2, BokkenSeconds = 1.55;
-        public double NataDamage = 3, NataSeconds = 1.35;
-        public double ShellDamage = 10, ShotSeconds = .65;
+        // The weapons (rework 2.6): what a blow takes off her, and how soon the next one comes. The damage is the
+        // user's of 2026-12-04, after the first playtest (it was 2, 2, 3 and 10 a shell, against her 300).
+        public double KamaDamage = 20, KamaSeconds = 1;    // no faster than the approved swings (ExplorerHands)
+        public double BokkenDamage = 20, BokkenSeconds = 1.55;
+        public double NataDamage = 30, NataSeconds = 1.35;
+        public double ShellDamage = 50, ShotSeconds = .65;
         public int Chambers = 2;                  // the shotgun's two barrels
-        public int ShellsPerBox = 4;              // rework 2.6: "a", still to be settled
+        public int ShellsPerBox = 2;              // the user, 2026-12-04 (it was 4)
 
         // The flashlight's charge (rework 7.9): seconds of light on a full battery.
         public double LampSeconds = 360;
 
-        // The walkie-talkies (rework 7.4, 7.9): how many a match hands out, and seconds of talking on a full battery.
+        // The walkie-talkies (rework 7.4, 7.9): how many a match hands out at the start (MatchRules.PickRadioSeats;
+        // the user, 2026-12-04: a fixed two), and the seconds of talking on a full battery.
         public int Radios = 2;
         public double RadioSeconds = 180;
 
@@ -46,8 +64,8 @@ namespace HakoOnna.Rules
         public double TrapSpeed = .4;
         public double TrapSeconds = 5;
 
-        // Miho's camera (rework 7.14): pictures on one roll of film.
-        public int ShotsPerRoll = 3;
+        // Miho's camera (rework 7.14): pictures on one roll of film (the user, 2026-12-04: one; it was three).
+        public int ShotsPerRoll = 1;
     }
 
     public enum OfudaResult { Rejected, Wasted, Sealed, Banished }
@@ -98,7 +116,8 @@ namespace HakoOnna.Rules
         public OfudaResult StickOfuda(int playerId, int containerId)
         {
             if (SealVoid || !Holder(playerId, ItemKind.Ofuda, out var player) ||
-                !containers.TryGetValue(containerId, out var box) || box.IsOpen)
+                !containers.TryGetValue(containerId, out var box) || box.IsOpen ||
+                box.Caught)   // she has someone at it and their key is awaited (MatchRules.OpenRescue.cs)
                 return OfudaResult.Rejected;
             player.TryConsume(ItemKind.Ofuda);
             if (sealBox == containerId)
@@ -119,10 +138,10 @@ namespace HakoOnna.Rules
         // ---------------------------------------------------------------- talismans and charms against her hands
 
         // A talisman carried is stuck on her while she is out (rework section 3). True: it is spent, and the caller
-        // throws her back (Repel), which frees whoever she holds.
+        // throws her back (Repel), which frees whoever she holds. On her way back (Returning) it still dazes her.
         public bool SpendOfudaOnHer(int playerId)
         {
-            if ((Phase != HuntPhase.Hunting && Phase != HuntPhase.Holding) || IsHeld(playerId) ||
+            if ((Phase != HuntPhase.Hunting && Phase != HuntPhase.Holding && Phase != HuntPhase.Returning) || IsHeld(playerId) ||
                 !Holder(playerId, ItemKind.Ofuda, out var player)) return false;
             return player.TryConsume(ItemKind.Ofuda);
         }
@@ -281,10 +300,11 @@ namespace HakoOnna.Rules
         // The explorer sets down the trap they carry. Where it lies and who steps in it is the caller's.
         public bool SetTrap(int playerId) => Holder(playerId, ItemKind.Trap, out var player) && player.TryConsume(ItemKind.Trap);
 
-        // She stepped in a trap: slow for a while (HuntSpeedFactor).
+        // She stepped in a trap: slow for a while (HuntSpeedFactor), also on her way back (Returning).
         public void SnareHer()
         {
-            if (Phase == HuntPhase.Hunting || Phase == HuntPhase.Emerging) snaredUntil = now + items.TrapSeconds;
+            if (Phase == HuntPhase.Hunting || Phase == HuntPhase.Emerging || Phase == HuntPhase.Returning)
+                snaredUntil = now + items.TrapSeconds;
         }
 
         public bool Snared => now < snaredUntil;
@@ -315,7 +335,8 @@ namespace HakoOnna.Rules
         // ---------------------------------------------------------------- routes that can no longer be finished
 
         // How many of a kind are left in the house: in the containers and in the bags of the explorers still inside
-        // (what the taken and the escaped carried is gone). What lies on the floor is the caller's to add.
+        // (what the escaped carried is gone; of what the taken carried, only what found no place in her container,
+        // MatchRules.Death.cs). What lies on the floor is the caller's to add.
         public int CountInHouse(ItemKind kind)
         {
             int count = 0;
@@ -350,13 +371,14 @@ namespace HakoOnna.Rules
                     if (Fire == FireStage.Burning) return false;
                     if (!RemainsRaised)
                     {
-                        if (!WellKnown && Left(ItemKind.WellClue) == 0) return true;
                         // Nobody can reach the well any more: the garden's doors are locked and their keys are gone.
                         if (gardenShut && Left(ItemKind.GardenKey) == 0) return true;
                         if ((!pulleyOn && Left(ItemKind.Pulley) == 0) || (!ropeOn && Left(ItemKind.Rope) == 0) ||
                             (!bucketOn && Left(ItemKind.Bucket) == 0)) return true;
                     }
                     else if (Fire == FireStage.Empty && Left(ItemKind.Remains) == 0) return true;
+                    // The woodshed has given its two armfuls and none is left (2026-12-05).
+                    if (Fire < FireStage.Wood && WoodshedEmpty && Left(ItemKind.Firewood) == 0) return true;
                     if (Fire < FireStage.Gasoline && Left(ItemKind.Gasoline) == 0) return true;
                     return Left(ItemKind.Matches) == 0;
                 case Ending.Kill:

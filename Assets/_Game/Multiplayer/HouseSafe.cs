@@ -1,3 +1,4 @@
+using HakoOnna.Rules;
 using UnityEngine;
 
 namespace HakoOnna.Multiplayer
@@ -7,6 +8,9 @@ namespace HakoOnna.Multiplayer
         internal bool Open { get; private set; }
         internal bool KeyTaken { get; private set; }
         internal double LockUntil { get; private set; }
+        // The wrong codes the team has tried in this match, newest first (the user, 2026-12-04: “试过的保险箱组合会在
+        // 保险箱界面显示”). The server's list is the true one; the others' are copies of it (NetworkPlayer.Safe.cs).
+        internal SafeTries Tried { get; } = new SafeTries();
         private int combination;
         private Transform door, dial, handle, key;
         private float angle;
@@ -24,6 +28,7 @@ namespace HakoOnna.Multiplayer
         internal void ResetMatch(bool server)
         {
             combination = server ? Random.Range(0,10000) : -1;
+            Tried.Clear();
             Apply(false,false,0);
             angle = 0;
             Animate();

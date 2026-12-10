@@ -9,10 +9,11 @@ namespace HakoOnna.Multiplayer
     // The diaries and the remains route (rework 第 3 节第 4 条, 2.2), on the pawn's side. The rules are in
     // MatchRules.Routes.cs, what the house shows in LocalSession.Remains.cs.
     //   R with a diary in hand: read it. A diary names one digit that is not in the safe's code and is used up; the
-    //     digit goes on the whole team's notes. A well clue shows everyone where the well is and lets it be salvaged.
-    //   E at the well: fit a part carried (pulley, rope, bucket), one a press; with all three on and a clue read,
-    //     hold E for the salvage (Hold.Salvage, like a lock: letting go costs nothing and starts over).
-    //   E at the woodshed: an armful of firewood. E at the incinerator: put in what it takes next.
+    //     digit goes on the whole team's notes.
+    //   E at the well: fit a part carried (pulley, rope, bucket), one a press; with all three on, hold E for the
+    //     salvage (Hold.Salvage, like a lock: letting go costs nothing and starts over). No clue is needed (2026-12-05).
+    //   E at the woodshed: an armful of firewood, two a match for the whole team (2026-12-05). E at the incinerator:
+    //     put in what it takes next.
     // The well, the shed and the incinerator have no colliders of their own to aim at, so aiming is standing close and
     // looking at them.
     public sealed partial class NetworkPlayer
@@ -26,7 +27,7 @@ namespace HakoOnna.Multiplayer
         private bool AimsNear(Vector3 point, float radius, Vector3 direction)
         {
             if (!float.IsFinite(direction.sqrMagnitude) || Mathf.Abs(direction.sqrMagnitude - 1) > .01f) return false;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            var eye = AimEye;
             var to = point - eye;
             var flat = new Vector3(to.x, 0f, to.z);
             return flat.magnitude <= config.SearchReach + radius && Vector3.Angle(direction, to) <= AimCone;
@@ -66,7 +67,7 @@ namespace HakoOnna.Multiplayer
             if (aimedWell)
             {
                 if (CarriedPart().HasValue) InstallPartRpc(direction);
-                else if (session.Well.AllInstalled && session.WellKnown && !session.RemainsRaised)
+                else if (session.Well.AllInstalled && !session.RemainsRaised)
                     TryLock(Hold.Salvage, 0, direction);
                 return true;
             }
@@ -84,7 +85,7 @@ namespace HakoOnna.Multiplayer
         }
 
         private static bool Readable(int kind) =>
-            kind == (int)ItemKind.Diary || kind == (int)ItemKind.WellClue || kind == (int)ItemKind.CalendarPage;
+            kind == (int)ItemKind.Diary || kind == (int)ItemKind.CalendarPage;
 
         private int HeldKind => selected.Value >= 0 && selected.Value < slots.Count ? slots[selected.Value] : -1;
 
@@ -113,12 +114,6 @@ namespace HakoOnna.Multiplayer
                 session.Tell(LocalSession.HouseEvent.LargestPlaceKnown, place);
                 OpenEscapeRoute();
             }
-            else if (held == ItemKind.WellClue && session.Rules.ReadWellClue(PlayerId))
-            {
-                PlayHands(HandsAct.Raise);
-                SyncBag();
-                session.Tell(LocalSession.HouseEvent.WellRevealed);
-            }
         }
 
         // What a diary or the calendar page told is shown in the escape route's card (NetworkPlayer.TaskPanel.cs), so
@@ -144,7 +139,9 @@ namespace HakoOnna.Multiplayer
         {
             if (!RouteActor || !AimsAtShed(direction)) return;
             int slot = session.Rules.TakeFirewood(PlayerId, selected.Value);
-            if (slot >= 0) SyncBag();
+            if (slot < 0) return;
+            SyncBag();
+            session.Tell(LocalSession.HouseEvent.WoodTaken, session.Rules.FirewoodTaken);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -206,7 +203,6 @@ namespace HakoOnna.Multiplayer
                 if (part.HasValue) HudSkin.Prompt(GameText.Get("hud.fitPart", UiText.Item(part.Value)));
                 else if (session.RemainsRaised) HudSkin.Prompt(GameText.Get("hud.wellEmpty"));
                 else if (!session.Well.AllInstalled) HudSkin.Prompt(GameText.Get("hud.wellNeedsParts"));
-                else if (!session.WellKnown) HudSkin.Prompt(GameText.Get("hud.wellNeedsClue"));
                 else HudSkin.Prompt(GameText.Get(CanCarry(ItemKind.Remains) ? "hud.salvage" : "hud.inventoryFull"));
                 return true;
             }
@@ -225,6 +221,7 @@ namespace HakoOnna.Multiplayer
             if (aimedShed)
             {
                 HudSkin.Prompt(GameText.Get(Carried(ItemKind.Firewood) > 0 ? "hud.woodCarried" :
+                    session.WoodshedEmpty ? "hud.woodGone" :
                     CanCarry(ItemKind.Firewood) ? "hud.takeWood" : "hud.inventoryFull"));
                 return true;
             }
@@ -237,24 +234,12 @@ namespace HakoOnna.Multiplayer
             HudSkin.Text(new Rect(rect.x + HudSkin.Px(10), rect.y, rect.width - HudSkin.Px(10), rect.height), words, 20f, HudSkin.Paper, TextAnchor.MiddleLeft);
         }
 
-        // Explorers: the hint for a diary in hand (on the right, NetworkPlayer.Items.cs, Side), and where the well is
-        // while a well clue has just been read. What the diaries told sits in the escape route's card
+        // The well clue's mark over the well is gone with the clue (2026-12-05). (The hint for a diary in hand is one of
+        // the things' own lines, NetworkPlayer.ItemHelp.cs.) What the diaries told sits in the escape route's card
         // (NetworkPlayer.TaskPanel.cs, EscapeIntel).
         private void DrawRouteNotes()
         {
             sideRow = 0;
-            if (explorer != null && explorer.Role != Role.Explorer) return;
-            if (Readable(HeldKind)) Side(GameText.Get("hud.readHint"));
-            if (session.WellRevealLeft > 0 && session.Well && playerCamera)
-            {
-                var screen = playerCamera.WorldToScreenPoint(session.WellPoint + Vector3.up * 1.2f);
-                if (screen.z > 0)
-                {
-                    float w = HudSkin.Px(120), h = HudSkin.Px(34);
-                    Corner(new Rect(Mathf.Clamp(screen.x - w / 2, 0, Screen.width - w),
-                        Mathf.Clamp(Screen.height - screen.y - h, 0, Screen.height - h), w, h), GameText.Get("hud.wellMark"));
-                }
-            }
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

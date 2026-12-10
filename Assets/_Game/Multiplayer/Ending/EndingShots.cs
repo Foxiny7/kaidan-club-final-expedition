@@ -188,6 +188,23 @@ namespace HakoOnna.Multiplayer
             }
             yield return Wait(1.6f);
             yield return Capture(folder, "900_results");
+            // Her row (MatchRules.GhostRating), which the solo test has none of: an A, two of four taken.
+            if (ResultsScreen.Current)
+            {
+                ResultsScreen.Current.TestGhostRow("Foxiny7", 2, 4, Rating.A);
+                yield return Wait(.3f);
+                yield return Capture(folder, "900b_results_ghost");
+            }
+            // A room's two ways on (返回房间 / 离开房间), then the page once 返回房间 is pressed (LocalSession.Again.cs).
+            if (ResultsScreen.Current)
+            {
+                ResultsScreen.Current.TestRoom = true;
+                yield return Wait(.3f);
+                yield return Capture(folder, "901_results_room");
+                ResultsScreen.Current.TestAsk();
+                yield return Wait(.3f);
+                yield return Capture(folder, "902_results_waiting");
+            }
             Debug.Log("[EndingShots] saved in " + folder);
             Application.Quit();
         }

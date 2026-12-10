@@ -23,6 +23,18 @@ namespace HakoOnna.Tests
             Assert.AreEqual(HakoOnna.Art.ExplorerVisual.Names.Length, SpectatorView.DisplayNames.Length);
         }
 
+        // Through the watched teammate's eyes (the user, 2026-12-04): their yaw and pitch, never rolled.
+        [Test]
+        public void TheFirstPersonViewLooksWhereTheTeammateLooks()
+        {
+            var look = SpectatorView.EyeLook(30f, 90f);
+            Assert.That(Vector3.Angle(look * Vector3.forward, Quaternion.Euler(30f, 90f, 0f) * Vector3.forward), Is.LessThan(.01f));
+            Assert.That(Vector3.Dot(look * Vector3.forward, Vector3.down), Is.GreaterThan(0f), "a positive pitch looks down");
+            Assert.That(Vector3.Dot(look * Vector3.right, Vector3.up), Is.EqualTo(0f).Within(1e-4f), "level");
+            Assert.That(Vector3.Angle(SpectatorView.EyeLook(140f, 0f) * Vector3.forward, Vector3.down), Is.LessThan(.01f),
+                "never past straight down");
+        }
+
         // Behind the head of an explorer standing at any container in the house, turned all the way round and over the
         // whole pitch range, the camera never ends up on the far side of a wall, ceiling, closed door or piece of
         // furniture, and never inside one: the dead see only the teammate's side.

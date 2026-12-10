@@ -365,6 +365,36 @@ namespace HakoOnna.Multiplayer
                     box.transform.parent.name + "'s padlock yanked, opened, fallen: " + HeardAfter(heard));
             }
 
+            // ---- the held thing's card and the Tab map (the user, 2026-12-05, points 14, 21, 22, 34, 37): the walkie-talkie
+            //      in hand (its card, keys on keycaps, its switch bottom right), then the map with the doors coloured, the
+            //      player's arrow, the legend and the help line, two containers searched (blue: something left in it;
+            //      green: empty), and the map panned as W / D would
+            Check(pawn.TestTakeInHand(ItemKind.Radio), "a walkie-talkie in hand");
+            yield return Wait(1f);
+            yield return Capture("070_held_radio");
+            Check(pawn.TestTakeInHand(ItemKind.MetalDetector), "the metal detector in hand");
+            yield return Wait(1f);
+            yield return Capture("071_held_detector");
+            // Switched on (F, the detector's while it is in hand): the nearest loose key of the three kinds, marked with
+            // its own bag picture on a plate (the user, 2026-12-06).
+            pawn.TestToggleLamp();
+            yield return Wait(1.5f);
+            Check(pawn.TestDetectedKind(out var markedKind), "the detector marks the nearest key: " + markedKind);
+            yield return Capture("071b_detector_on");
+            for (int searched = 0; searched < 2 && searched < session.Containers.Length; searched++) pawn.RecordOpenedOnMap(searched);
+            // The map is a thing the team finds (LocalSession.Loot.cs, MapAvailable): found, as when it is taken out.
+            if (!session.MapAvailable) session.Tell(LocalSession.HouseEvent.MapFound);
+            yield return Wait(.3f);
+            pawn.ShowExplorerMap(true);
+            Check(pawn.Mapping, "the Tab map open");
+            yield return Wait(2f);
+            yield return Capture("072_map");
+            pawn.TestPanMap(new Vector3(10f, 0f, 6f));
+            yield return Wait(1.5f);
+            yield return Capture("073_map_panned");
+            pawn.ShowExplorerMap(false);
+            yield return Wait(.5f);
+
             Debug.Log("[ItemShots] done, " + (failed == 0 ? "all checks passed" : failed + " checks FAILED") + ", pictures in " + folder);
             Application.Quit();
         }

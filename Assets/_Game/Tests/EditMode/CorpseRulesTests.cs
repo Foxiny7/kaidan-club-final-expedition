@@ -4,8 +4,9 @@ using NUnit.Framework;
 
 namespace HakoOnna.Tests
 {
-    // Rework 2.5: the yamabushi's body holds 1–3 of tonic, omamori and batteries, which fall onto the floor the first
-    // time an explorer goes through him (2026-12-03); she never hides in him.
+    // Rework 2.5: the yamabushi's body holds the house plan and one or two of tonic, omamori and batteries (the user,
+    // 2026-12-04; before that 1–3 of the pool and no plan), which fall onto the floor the first time an explorer goes
+    // through him (2026-12-03); she never hides in him.
     public sealed class CorpseRulesTests
     {
         private const int Ghost = 1, Explorer = 2, Other = 3, Box = 10;
@@ -55,21 +56,46 @@ namespace HakoOnna.Tests
                 "the things go to the floor, not the bag");
         }
 
+        // The user, 2026-12-04: he always carries the house plan, and 2–3 things in all.
         [Test]
-        public void TheBodyHoldsOneToThreeOfThePool()
+        public void TheBodyAlwaysHoldsThePlanAndOneOrTwoOfThePool()
         {
+            Assert.AreEqual(2, MatchRules.CorpseMin);
+            Assert.AreEqual(3, MatchRules.CorpseMax);
             var random = new System.Random(7);
             var counts = new int[MatchRules.CorpseMax + 1];
             for (int i = 0; i < 3000; i++)
             {
                 var items = MatchRules.RollCorpse(random);
-                Assert.That(items.Length, Is.InRange(MatchRules.CorpseMin, MatchRules.CorpseMax));
-                Assert.That(items.All(kind => MatchRules.CorpsePool.Contains(kind)));
+                Assert.That(items.Length, Is.InRange(2, 3));
+                Assert.AreEqual(ItemKind.Map, items[0], "the plan, every time");
+                Assert.AreEqual(1, items.Count(kind => kind == ItemKind.Map), "one plan only");
+                Assert.That(items.Skip(1).All(kind => MatchRules.CorpsePool.Contains(kind)), "the rest from the pool");
                 counts[items.Length]++;
             }
-            for (int n = MatchRules.CorpseMin; n <= MatchRules.CorpseMax; n++)
-                Assert.That(counts[n], Is.InRange(850, 1150), "evenly 1–3");
+            for (int n = 2; n <= 3; n++)
+                Assert.That(counts[n], Is.InRange(1350, 1650), "evenly 2–3");
             CollectionAssert.AreEquivalent(new[] { ItemKind.Tonic, ItemKind.Omamori, ItemKind.Batteries }, MatchRules.CorpsePool);
+        }
+
+        // The plan falls onto the floor with the rest; whoever picks it up gives the whole team the map and fills no
+        // place with it, exactly as taking it out of a container did.
+        [Test]
+        public void ThePlanOffTheBodyIsTheTeamsOncePickedUp()
+        {
+            var fresh = new MatchRules(new RulesSettings(2, 3, 1.5), ItemKind.Gasoline);
+            fresh.AddCorpse(MatchRules.RollCorpse(new System.Random(11)));
+            var finder = fresh.AddExplorer(Explorer);
+            fresh.AddExplorer(Other);
+            fresh.AdvanceTo(0);
+            var spilled = fresh.SpillCorpse(Other);
+            Assert.That(spilled.Length, Is.InRange(2, 3));
+            Assert.AreEqual(ItemKind.Map, spilled[0]);
+            Assert.IsFalse(fresh.TeamHasMap, "on the floor it is nobody's yet");
+            Assert.AreEqual(MatchRules.Absorbed, finder.Receive(spilled[0], 0));
+            Assert.IsTrue(fresh.TeamHasMap);
+            Assert.IsFalse(finder.Has(ItemKind.Map), "it takes no place in the bag");
+            Assert.AreEqual(0, fresh.CountInHouse(ItemKind.Map));
         }
     }
 }

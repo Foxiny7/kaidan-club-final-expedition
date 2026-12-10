@@ -16,7 +16,7 @@ namespace HakoOnna.Tests
             {
                 var house = System.Array.Find(scene.GetRootGameObjects(), obj => obj.name == "House_Blockout");
                 var containers = house.GetComponentsInChildren<ContainerVisual>();
-                Assert.AreEqual(45, containers.Length);
+                Assert.AreEqual(51, containers.Length);   // 45 until 2026-12-04, then 47; four corridor boxes more on 2026-12-05
                 foreach (var container in containers)
                 {
                     HouseFoley.Bind(container);

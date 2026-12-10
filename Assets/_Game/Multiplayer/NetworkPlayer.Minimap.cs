@@ -38,8 +38,10 @@ namespace HakoOnna.Multiplayer
         private static Texture2D mapDisc, mapArrow, mapRing;
         // The places' icons (drawn here, like the arrow): 金庫 a safe with its dial, 表門 a roofed gate, 井 the
         // character's own shape, 焚烧炉 a flame, 柴棚 logs under a roof, and a padlock where a way stops at a locked door.
-        private enum MapIcon { Safe, Gate, Well, Fire, Shed, Locked }
-        private static readonly Texture2D[] mapIcons = new Texture2D[6];
+        // The guide markers' four (NetworkPlayer.Marks.cs; the user, 2026-12-04): an oil lamp with its flame, a chest
+        // with a padlock hanging on it, a door with a keyhole, a glass door with its panes.
+        private enum MapIcon { Safe, Gate, Well, Fire, Shed, Locked, Lamp, BoxLock, RoomDoor, GardenDoor }
+        private static readonly Texture2D[] mapIcons = new Texture2D[10];
         private readonly List<Vector2> placedIcons = new List<Vector2>();
         private readonly List<(Vector3 world, string name, MapIcon icon)> mapPlaces = new List<(Vector3, string, MapIcon)>();
         private readonly List<Vector2> wayPoints = new List<Vector2>();
@@ -94,6 +96,7 @@ namespace HakoOnna.Multiplayer
         // LateUpdate, the owner: the ways, and where the minimap stands this frame.
         private void UpdateMinimap()
         {
+            UpdateMarks();   // NetworkPlayer.Marks.cs: they stand with or without the house plan
             bool shown = ShowsMinimap;
             if (shown || Mapping) UpdateRoutes();
             if (!shown || Application.isBatchMode || !LoadPlan()) return;
@@ -108,6 +111,7 @@ namespace HakoOnna.Multiplayer
         {
             boxFootprints = null;
             boxFloors = null;
+            ReleaseMarks();   // NetworkPlayer.Marks.cs
         }
 
         private static bool LoadPlan()
@@ -229,6 +233,7 @@ namespace HakoOnna.Multiplayer
             var here = House(minimapAt);
             float turn = minimapTurn * Mathf.Deg2Rad, cos = Mathf.Cos(turn), sin = Mathf.Sin(turn);
             if (Event.current.type == EventType.Repaint) DrawPlanDisc(rect, here, metres, alpha);
+            DrawMinimapDoors(centre, radius, here, cos, sin, scale, alpha);   // NetworkPlayer.MapDoors.cs
             Vector2 At(Vector3 world)
             {
                 var p = House(world);
@@ -276,6 +281,12 @@ namespace HakoOnna.Multiplayer
             foreach (var (world, name, icon) in mapPlaces)
                 if (!IsGoal(world))
                     MinimapPoint(rect, At(world), name, icon, false, session.FloorAt(world + Vector3.up * .3f) == minimapFloor, alpha, -1f, HudSkin.Paper);
+            // What the guide markers point at (NetworkPlayer.Marks.cs; the user, 2026-12-04): the same icons, no words
+            // (the marker on the screen has the metres).
+            for (int k = 0; k < MarkKinds; k++)
+                if (markOn[k])
+                    MinimapPoint(rect, At(markGround[k]), null, MarkIcons[k], false, session.FloorAt(markGround[k] + Vector3.up * .3f) == minimapFloor,
+                        alpha, -1f, HudSkin.Paper);
             if (MapSettings.Route)
                 for (int r = 0; r < routeCount; r++)
                     if (routeBlocked[r] && routes[r].Count > 0)
@@ -339,7 +350,7 @@ namespace HakoOnna.Multiplayer
             {
                 if (boxFloors[i] != minimapFloor) continue;
                 planBoxes[boxes] = boxFootprints[i];
-                planBoxStates[boxes] = new Vector4(MapShowsOpened(i) ? 2f : 1f, 0f, 0f, 0f);
+                planBoxStates[boxes] = new Vector4(MapShowsOpened(i) ? session.BoxHolds(i) ? 3f : 2f : 1f, 0f, 0f, 0f);
                 boxes++;
             }
             m.SetFloat(BoxCountId, boxes);
@@ -490,6 +501,7 @@ namespace HakoOnna.Multiplayer
             DrawIcon(at, size, icon, tint, a);
 
             placedRects.Add(Around(at, size * 1.5f));
+            if (name == null) return;   // an icon alone (the guide markers' things)
 
             // The words (the name, a destination's distance under it) go to the first clear one of four spots: toward the
             // middle, below, above, away from the middle (for one on the rim: inward first, then the two sides, then out).
@@ -665,7 +677,7 @@ namespace HakoOnna.Multiplayer
             // distance under that.
             float iconSize = HudSkin.Px(30f), stack = iconSize * 2.1f;
             placedIcons.Clear();
-            void Icon(Vector2 at, MapIcon icon, bool lit, string label, float distance, Color colour)
+            void Icon(Vector2 at, MapIcon icon, bool lit, string label, float distance, Color colour, string far = null)
             {
                 var spot = Free(new Vector2(at.x, at.y - iconSize * .62f), iconSize, stack);
                 if (lit) Halo(spot, iconSize, 1f, colour);
@@ -674,7 +686,7 @@ namespace HakoOnna.Multiplayer
                 // The distance under the name (the safe's and the gate's names are the model's own, written in the same place).
                 if (distance >= 0f)
                 {
-                    string far = GameText.Get("map.metres", distance);
+                    far ??= GameText.Get("map.metres", distance);
                     var size = HudSkin.Size(far, 15f, HudSkin.Face.Sans);
                     HudSkin.Text(new Rect(spot.x - size.x / 2f, spot.y + iconSize * .62f + HudSkin.Px(22f), size.x, size.y),
                         far, 15f, colour, TextAnchor.MiddleCenter, HudSkin.Face.Sans);
@@ -713,6 +725,16 @@ namespace HakoOnna.Multiplayer
                     else if (session.HasShed && (routeEnds[r] - session.ShedPoint).sqrMagnitude < .01f)
                         Name(session.ShedPoint, GameText.Get("map.shed"), MapIcon.Shed);
                 }
+
+            // What the guide markers point at (NetworkPlayer.Marks.cs; the user, 2026-12-04): the icon and the metres,
+            // which the screen's own markers do not show while the map is open.
+            for (int k = 0; k < MarkKinds; k++)
+            {
+                if (!markOn[k]) continue;
+                int floor = session.FloorAt(markGround[k] + Vector3.up * .3f);
+                if (FloorShown(floor) && Screen(markGround[k] + Vector3.up, floor, out var at))
+                    Icon(at, MarkIcons[k], false, null, markMetres[k], HudSkin.Paper, markWords[k]);
+            }
 
             if (!MapSettings.Sound) return;
             int here = session.FloorAt(transform.position + Vector3.up * .3f);
@@ -842,6 +864,44 @@ namespace HakoOnna.Multiplayer
                     bool Log(float cx, float cy) => Circle(x, y, cx, cy, .28f) && !Circle(x, y, cx, cy, .09f);
                     bool roof = Inside(x, y, -.98f, .44f, .98f, .44f, 0f, .96f) && !Inside(x, y, -.6f, .44f, .6f, .44f, 0f, .74f);
                     return roof || Log(-.3f, -.6f) || Log(.3f, -.6f) || Log(0f, -.08f);
+                },
+                // A hand lantern in solid shapes, so it still reads at 15 px: the ring it hangs by, the cap, the glass with
+                // the flame cut out of it, the foot.
+                MapIcon.Lamp => (x, y) =>
+                {
+                    bool ring = Circle(x, y, 0f, .76f, .2f) && !Circle(x, y, 0f, .76f, .1f);
+                    bool cap = y >= .38f && y <= .58f && Mathf.Abs(x) <= Mathf.Lerp(.54f, .26f, (y - .38f) / .2f);
+                    bool glass = Mathf.Abs(x) <= .46f && y >= -.5f && y <= .3f;
+                    bool flame = Circle(x, y, 0f, -.22f, .17f) || Inside(x, y, -.16f, -.16f, .16f, -.16f, 0f, .2f);
+                    bool foot = Mathf.Abs(x) <= .62f && y >= -.9f && y <= -.58f;
+                    return ring || cap || (glass && !flame) || foot;
+                },
+                // A long chest in solid shapes: the lid overhanging the box, the gap under the lid, and a lock plate with
+                // its keyhole across the gap.
+                MapIcon.BoxLock => (x, y) =>
+                {
+                    bool lid = Mathf.Abs(x) <= .96f && y >= .2f && y <= .58f;
+                    bool box = Mathf.Abs(x) <= .86f && y >= -.8f && y <= .1f;
+                    bool plate = Mathf.Abs(x) <= .2f && y >= -.42f && y <= .34f;
+                    bool moat = Mathf.Abs(x) <= .32f && y >= -.54f && y <= .46f;
+                    bool hole = Circle(x, y, 0f, -.02f, .085f) || (Mathf.Abs(x) <= .04f && y <= -.02f && y >= -.28f);
+                    return ((lid || box) && !moat) || (plate && !hole);
+                },
+                // A door in its frame, a keyhole in the middle of it.
+                MapIcon.RoomDoor => (x, y) =>
+                {
+                    bool frame = Mathf.Abs(x) <= .76f && y >= -.9f && y <= .96f && !(Mathf.Abs(x) <= .62f && y <= .82f);
+                    bool leaf = Mathf.Abs(x) <= .5f && y >= -.9f && y <= .7f;
+                    bool hole = Circle(x, y, 0f, .02f, .16f) || (Mathf.Abs(x) <= .07f && y <= .02f && y >= -.42f);
+                    return frame || (leaf && !hole);
+                },
+                // A glass door: two panes wide and three high over a wooden foot.
+                MapIcon.GardenDoor => (x, y) =>
+                {
+                    bool leaf = Mathf.Abs(x) <= .7f && y >= -.92f && y <= .92f;
+                    bool column = Mathf.Abs(Mathf.Abs(x) - .31f) <= .22f;
+                    bool pane = column && ((y >= .46f && y <= .78f) || (y >= .02f && y <= .34f) || (y >= -.42f && y <= -.1f));
+                    return leaf && !pane;
                 },
                 // A padlock with its keyhole.
                 _ => (x, y) =>

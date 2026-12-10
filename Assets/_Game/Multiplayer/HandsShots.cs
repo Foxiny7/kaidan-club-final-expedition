@@ -355,7 +355,8 @@ namespace HakoOnna.Multiplayer
             yield return CaptureBeside("110_carry_front_tp");
 
             // ---- the flashlight (the user, 2026-12-03): switched on F, held in the left hand beside a one-handed thing in
-            //      the right, put out by the two-handed shotgun; its charge, and the radio's, on their places in the bag
+            //      the right, the shotgun too (the user, 2026-12-04: “现在单手使用猎枪，左手也可以用手电筒”; it used to be
+            //      put out by the shotgun); its charge, and the radio's, on their places in the bag
             Check(pawn.TestTakeInHand(ItemKind.Nata), "Flashlight: the machete in the right hand");
             int clicks = ItemFoley.Played.FindAll(name => name == "TorchClick").Count;
             if (!pawn.TestLampOn) pawn.TestToggleLamp();
@@ -376,10 +377,13 @@ namespace HakoOnna.Multiplayer
                 (pawn.TestChargeOf(ItemKind.Radio) * 100f).ToString("0") + "%)");
             Check(pawn.TestTakeInHand(ItemKind.Shotgun), "Flashlight: the shotgun in hand");
             yield return Wait(.6f);
-            Check(!pawn.TestLampOn && !pawn.TestLamp.gameObject.activeSelf, "Flashlight: out with the two-handed shotgun in hand");
+            Check(pawn.TestLampOn && pawn.TestLamp.gameObject.activeSelf, "Flashlight: still on with the shotgun in hand");
             pawn.TestToggleLamp();
             yield return Wait(.5f);
-            Check(!pawn.TestLampOn, "Flashlight: F does not switch it on while the shotgun is held");
+            Check(!pawn.TestLampOn, "Flashlight: F switches it off while the shotgun is held");
+            pawn.TestToggleLamp();
+            yield return Wait(.5f);
+            Check(pawn.TestLampOn && pawn.TestLamp.gameObject.activeSelf, "Flashlight: and on again");
             yield return Capture("130_Flashlight_Shotgun_fp");
 
             // ---- the sounds of the things used above (the user, 2026-12-03: "没有声音的部分都做一下声音"; whether they

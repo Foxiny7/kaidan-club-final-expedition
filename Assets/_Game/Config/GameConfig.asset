@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: GameConfig
   m_EditorClassIdentifier:
   searchSeconds: 2
-  transferCooldownSeconds: 20
+  transferCooldownSeconds: 25
   walkSpeed: 3
   runSpeed: 5
   mouseSensitivity: 0.1

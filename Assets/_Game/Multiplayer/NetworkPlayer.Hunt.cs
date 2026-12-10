@@ -16,6 +16,8 @@ namespace HakoOnna.Multiplayer
 
         // Owner: she holds this explorer in the open (BeginHeld); killed there (DieHeld).
         private bool heldInHunt, executed;
+        // Server: the flashlight was on when she took hold.
+        private bool lampBeforeGrab;
         // Owner: with the flashlight out of their hands, just enough light to see the face that comes down on them.
         private Light heldLight;
 
@@ -28,13 +30,14 @@ namespace HakoOnna.Multiplayer
         private string TakenLine => executed ? "spectator.killed" : "spectator.taken";
 
         // Server, FixedUpdate: what she gains from this explorer while she hides (MatchRules.Hunt.cs, HuntSettings).
-        private void TickHunt(bool running)
+        // `runningSteps`: the running steps walked this fixed step (none, one, or a few after a stall, NetworkPlayer.cs).
+        private void TickHunt(int runningSteps)
         {
             var rules = session.Rules;
             if (rules == null || rules.Phase != HuntPhase.Hidden || explorer == null || explorer.Role != Role.Explorer || session.MatchOver) return;
             float dt = Time.fixedDeltaTime;
-            if (running) session.Hear(transform.position, rules.Hunt.RunPerSecond * dt);
-            session.HearNear(transform.position, dt);
+            if (runningSteps > 0) session.Hear(transform.position, rules.Hunt.RunPerSecond * dt * runningSteps * Stats.Steps, this);
+            session.HearNear(transform.position, dt, IsCrouched);
             if (serverHold == Hold.Salvage) session.HearSalvage(dt, SalvageHold);
         }
 
@@ -44,9 +47,11 @@ namespace HakoOnna.Multiplayer
         {
             EndServerSearch();
             EndServerHold(true);
-            // Both hands go to her wrists: the flashlight is out (they switch it on again if they live).
+            // Both hands go to her wrists: the flashlight is out, and back on if they live (TickItems, 2026-12-05).
+            lampBeforeGrab = lampOn.Value;
             lampOn.Value = false;
             serverMove = Vector2.zero;
+            inputQueue.Clear();
             spot.y = transform.position.y;
             controller.enabled = false;
             transform.position = spot;
@@ -70,7 +75,7 @@ namespace HakoOnna.Multiplayer
         {
             yield return new WaitForSecondsRealtime(ExecutedHandOver);
             if (!this || !IsSpawned) yield break;
-            session.AddSpectator(OwnerClientId);
+            session.AddSpectator(MatchId);
             NetworkObject.Despawn();
         }
 

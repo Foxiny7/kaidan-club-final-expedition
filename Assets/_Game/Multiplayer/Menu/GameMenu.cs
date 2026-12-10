@@ -59,7 +59,7 @@ namespace HakoOnna.Multiplayer
             holder.SetActive(true);
         }
 
-        private enum PageId { Loading, Main, Host, Join, Connecting, Lobby, Settings, Brightness, Credits, Pause, Dialog, MapSettings, Sound, Create, Rooms }
+        private enum PageId { Loading, Main, Host, Join, Connecting, Lobby, Settings, Brightness, Credits, Pause, Dialog, MapSettings, Sound, Create, Rooms, Notes }
 
         private sealed class Item
         {
@@ -157,6 +157,7 @@ namespace HakoOnna.Multiplayer
             BuildCreate();        // GameMenu.Rooms.cs
             BuildRooms();
             BuildCredits();
+            BuildNotes();         // GameMenu.Notes.cs
             BuildLobby();
             BuildSettings();
             BuildBrightness();
@@ -166,7 +167,11 @@ namespace HakoOnna.Multiplayer
             BuildDialog();
 
             GameText.Changed += Retext;
-            if (!quick) Push(PageId.Loading);
+            if (!quick)
+            {
+                BeginUpdateCheck();   // GameMenu.Updater.cs
+                Push(PageId.Loading);
+            }
             else ShowTop();
         }
 
@@ -329,6 +334,13 @@ namespace HakoOnna.Multiplayer
         private void Erode(bool on)
         {
             if (!erodeDefinition || !on) return;
+            // Before the house is in (the update's notice over the loading page) the filter draws nothing: the words
+            // stay whole until then.
+            if (!ready)
+            {
+                foreach (var word in worn) word.element.style.filter = StyleKeyword.Null;
+                return;
+            }
             // A frame can be very long right after the house has loaded: counted as a thirtieth of a second at most,
             // or the logo would have printed itself in during that one frame.
             float phase = Time.unscaledTime % 3600f, step = Mathf.Min(Time.unscaledDeltaTime, 1f / 30f) / .3f;
@@ -595,6 +607,7 @@ namespace HakoOnna.Multiplayer
                 resuming = null;
                 if (stack.Count == 0) action();
             }
+            TickUpdater();
             Sync();
             if (stack.Count == 0) return;
             FreeCursor();
@@ -727,6 +740,8 @@ namespace HakoOnna.Multiplayer
         // The house has loaded: the stage outside the gate and the main menu, with what sent the player back, if anything.
         internal void HouseReady()
         {
+            // The update at launch decides first (GameMenu.Updater.cs).
+            if (HoldForUpdate()) return;
             ready = true;
             if (quick)
             {
@@ -736,8 +751,22 @@ namespace HakoOnna.Multiplayer
             stage = MenuStage.Create(session);
             MenuMusic.Begin();
             Reset(PageId.Main);
+            // Back into the room after its match (LocalSession.Again.cs): the room page, or the connecting page first.
+            if (session.ComeBackNow(out bool hosting))
+            {
+                if (hosting) Reset(PageId.Lobby);
+                else
+                {
+                    connectingKey = "menu.returning";
+                    connectingTo = "";
+                    Reset(PageId.Connecting);
+                }
+                return;
+            }
+            ShowNewNotes();   // this release's update notes, the first time (GameMenu.Notes.cs)
             var notice = LocalSession.TakeNotice();
-            if (!string.IsNullOrEmpty(notice)) Notice(notice);
+            // A lost connection with the match still running: the notice offers the way back (GameMenu.Rejoin.cs).
+            if (!string.IsNullOrEmpty(notice) && !OfferRejoin(notice)) Notice(notice);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             var shots = LocalSession.Argument("-hakoMenuShot");
             if (shots.Length > 0) StartCoroutine(Shots(shots));
@@ -745,6 +774,8 @@ namespace HakoOnna.Multiplayer
             if (introShots.Length > 0) StartCoroutine(IntroShots(introShots));
             var roomShots = LocalSession.Argument("-hakoRoomShot");
             if (roomShots.Length > 0) StartCoroutine(RoomShots(roomShots));   // GameMenu.RoomShots.cs
+            var notesShots = LocalSession.Argument("-hakoNotesShot");
+            if (notesShots.Length > 0) StartCoroutine(NotesShots(notesShots));   // GameMenu.Notes.cs
 #endif
         }
 

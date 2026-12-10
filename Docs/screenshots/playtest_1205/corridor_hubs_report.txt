@@ -1,0 +1,69 @@
+== 新容器 ==
+  Rouka2FN_Tsuzura_01（Container_Tsuzura_A，已经有，重新摆）@ 14.000, 4.150, 28.625，朝南，沿墙挪了 +2.00 m
+  Rouka2FN_ChaTansu_02（Container_ChaTansu_B，已经有，重新摆）@ 22.900, 4.150, 28.656，朝南，沿墙挪了 -1.10 m
+  Rouka_Tansu_01（Container_Tansu_B，已经有，重新摆）@ 32.900, 0.550, 19.525，朝南，定好的位置
+  EngawaE_Komebitsu_01（Container_Komebitsu_B，已经有，重新摆）@ 35.075, 0.550, 16.550，朝东，沿墙挪了 +0.10 m
+== 俯视机位 ==
+  Vantage_EngawaE @ 35.95, 3.25, 19.44
+  Vantage_Rouka @ 11.50, 3.25, 18.66
+  Vantage_Rouka2FN @ 7.86, 6.85, 27.76
+== 東縁側北门 ==
+  GlassDoor_EngawaE_0 已经能拉开了
+  GlassDoor_EngawaE_0：门外加了看不见的斜坡（宽 1.15 m、长 1.20 m、25°，縁側 0.55 m → 院子 0.00 m）；门外地面高度（离门 0.2、0.4 … 2.0 m）：0.28 0.28 0.28 0.28 0.00 0.00 0.00 0.00 0.00 0.00
+== 房间图：有容器的房间 20 个，容器 51 个，相邻 43 条，固定通道 13 对，走廊枢纽 6 条 ==
+  去掉的连接：无
+  加上的连接：无
+== 转移图（一次能到的容器；楼层 / 土蔵不同的标 *）==
+  [00] Genkan_GetaBako_01 → Genkan_GetaBako_02 Genkan_Tsuzura_03 Daidokoro_Komebitsu_03 Tsugi_Nagamochi_01 Engawa_Tsuzura_01
+  [01] Genkan_GetaBako_02 → Genkan_GetaBako_01 Genkan_Tsuzura_03 Daidokoro_Komebitsu_03 Tsugi_Tansu_02 Engawa_Tsuzura_01 *Kura_YofukuTansu_03
+  [02] Genkan_Tsuzura_03 → Genkan_GetaBako_01 Genkan_GetaBako_02 Daidokoro_Komebitsu_03 Tsugi_Tansu_02 Engawa_Tsuzura_01
+  [03] Nando_Nagamochi_01 → Nando_YofukuTansu_02 Butsuma_ChaTansu_01 Ima_Tsuzura_03 Nando_Tansu_03 Nando_Komebitsu_04 Oku_YofukuTansu_02 Rouka_Tansu_01
+  [04] Nando_YofukuTansu_02 → Nando_Nagamochi_01 Butsuma_Tsuzura_02 Ima_ChaTansu_02 Nando_Tansu_03 Nando_Komebitsu_04 Oku_Oshiire_01 Rouka_Tansu_01
+  [05] Daidokoro_ChaTansu_01 → Genkan_GetaBako_01 Daidokoro_Tsuzura_02 Daidokoro_Komebitsu_03 Daidokoro_Komebitsu_04 Ima_ChaTansu_02 Rouka_Tansu_01
+  [06] Daidokoro_Tsuzura_02 → Genkan_GetaBako_01 Daidokoro_ChaTansu_01 Daidokoro_Komebitsu_03 Daidokoro_Komebitsu_04 Ima_Tansu_01 *Kura_YofukuTansu_03 *Rouka2F_YofukuTansu_01 *Rouka2FN_Tsuzura_01 Rouka_Tansu_01
+  [07] Daidokoro_Komebitsu_03 → Genkan_GetaBako_01 Daidokoro_ChaTansu_01 Daidokoro_Tsuzura_02 Daidokoro_Komebitsu_04 Ima_ChaTansu_02 Rouka_Tansu_01
+  [08] Daidokoro_Komebitsu_04 → Genkan_GetaBako_01 Daidokoro_ChaTansu_01 Daidokoro_Tsuzura_02 Daidokoro_Komebitsu_03 Ima_Tansu_01 *Kura_YofukuTansu_03 *Rouka2F_YofukuTansu_01 *Rouka2FN_Tsuzura_01 Rouka_Tansu_01
+  [09] Tsugi_Nagamochi_01 → Genkan_GetaBako_01 Tsugi_Tansu_02 Butsuma_Tsuzura_02 Ima_ChaTansu_02 Engawa_Tsuzura_01
+  [10] Tsugi_Tansu_02 → Genkan_GetaBako_02 Tsugi_Nagamochi_01 Butsuma_Tsuzura_02 Ima_ChaTansu_02 Engawa_Tsuzura_01
+  [11] Butsuma_ChaTansu_01 → Tsugi_Tansu_02 Butsuma_Tsuzura_02 Zashiki_Nagamochi_01 Nando_Tansu_03 Engawa_Tsuzura_01
+  [12] Butsuma_Tsuzura_02 → Nando_YofukuTansu_02 Tsugi_Tansu_02 Butsuma_ChaTansu_01 Zashiki_Nagamochi_01 Engawa_Tsuzura_01
+  [13] Zashiki_Nagamochi_01 → Butsuma_ChaTansu_01 Zashiki_Tansu_02 Oku_Oshiire_01 Engawa_Nagamochi_02 EngawaE_Komebitsu_01
+  [14] Zashiki_Tansu_02 → Butsuma_ChaTansu_01 Zashiki_Nagamochi_01 Oku_Oshiire_01 Engawa_Nagamochi_02 EngawaE_Komebitsu_01
+  [15] Ima_Tansu_01 → Nando_YofukuTansu_02 Daidokoro_Komebitsu_04 Tsugi_Nagamochi_01 Ima_ChaTansu_02 Ima_Tsuzura_03 Rouka_Tansu_01
+  [16] Ima_ChaTansu_02 → Nando_YofukuTansu_02 Daidokoro_Komebitsu_04 Tsugi_Nagamochi_01 Ima_Tansu_01 Ima_Tsuzura_03 Rouka_Tansu_01
+  [17] Ima_Tsuzura_03 → Nando_YofukuTansu_02 Daidokoro_Komebitsu_04 Tsugi_Nagamochi_01 Ima_Tansu_01 Ima_ChaTansu_02 Rouka_Tansu_01
+  [18] Nando_Tansu_03 → Nando_Nagamochi_01 Nando_YofukuTansu_02 Butsuma_ChaTansu_01 Ima_Tsuzura_03 Nando_Komebitsu_04 Oku_Oshiire_01 Rouka_Tansu_01
+  [19] Benjo_Tsuzura_01 → Benjo_GetaBako_02 Furo_GetaBako_01 Rouka_Tansu_01
+  [20] Nando_Komebitsu_04 → Nando_Nagamochi_01 Nando_YofukuTansu_02 Butsuma_ChaTansu_01 Ima_ChaTansu_02 Nando_Tansu_03 Oku_Oshiire_01 Rouka_Tansu_01
+  [21] Oku_Oshiire_01 → Zashiki_Nagamochi_01 Nando_Tansu_03 Oku_YofukuTansu_02 Oku_Tansu_03 Rouka_Tansu_01 EngawaE_Komebitsu_01
+  [22] Oku_YofukuTansu_02 → Nando_Nagamochi_01 Zashiki_Nagamochi_01 Oku_Oshiire_01 Oku_Tansu_03 Rouka_Tansu_01 EngawaE_Komebitsu_01
+  [23] Oku_Tansu_03 → Nando_Nagamochi_01 Zashiki_Nagamochi_01 Oku_Oshiire_01 Oku_YofukuTansu_02 Rouka_Tansu_01 EngawaE_Komebitsu_01
+  [24] Engawa_Tsuzura_01 → Genkan_GetaBako_02 Tsugi_Tansu_02 Butsuma_ChaTansu_01 Zashiki_Tansu_02 Engawa_Nagamochi_02 EngawaE_Komebitsu_01
+  [25] Benjo_GetaBako_02 → Benjo_Tsuzura_01 Furo_GetaBako_01 Rouka_Tansu_01
+  [26] Furo_GetaBako_01 → Benjo_GetaBako_02 Furo_Tsuzura_02 Rouka_Tansu_01
+  [27] Kura_Nagamochi_01 → Kura_Nagamochi_02 Kura_YofukuTansu_03 Kura_Tansu_04
+  [28] Engawa_Nagamochi_02 → Genkan_GetaBako_02 Tsugi_Tansu_02 Butsuma_ChaTansu_01 Zashiki_Tansu_02 Engawa_Tsuzura_01 EngawaE_Komebitsu_01
+  [29] Kura_Nagamochi_02 → Kura_Nagamochi_01 Kura_YofukuTansu_03 Kura_Tansu_04
+  [30] Kura_YofukuTansu_03 → *Genkan_GetaBako_02 *Daidokoro_Tsuzura_02 *Daidokoro_Komebitsu_04 Kura_Nagamochi_01 Kura_Nagamochi_02 Kura_Tansu_04 *Rouka_Tansu_01 *EngawaE_Komebitsu_01
+  [31] Kura_Tansu_04 → Kura_Nagamochi_01 Kura_Nagamochi_02 Kura_YofukuTansu_03
+  [32] Furo_Tsuzura_02 → Benjo_Tsuzura_01 Furo_GetaBako_01 Rouka_Tansu_01
+  [33] Shinshitsu_Oshiire_01 → Shinshitsu_YofukuTansu_02 Shinshitsu_Tansu_03 Washitsu2F_ChaTansu_03 Rouka2F_YofukuTansu_01
+  [34] Shinshitsu_YofukuTansu_02 → Shinshitsu_Oshiire_01 Shinshitsu_Tansu_03 Washitsu2F_ChaTansu_03 Rouka2F_YofukuTansu_01
+  [35] Shinshitsu_Tansu_03 → Shinshitsu_Oshiire_01 Shinshitsu_YofukuTansu_02 Washitsu2F_ChaTansu_03 Rouka2F_YofukuTansu_01
+  [36] Washitsu2F_Oshiire_01 → Shinshitsu_Tansu_03 Washitsu2F_Nagamochi_02 Washitsu2F_ChaTansu_03 Rouka2F_ChaTansu_02
+  [37] Washitsu2F_Nagamochi_02 → Shinshitsu_Tansu_03 Washitsu2F_Oshiire_01 Washitsu2F_ChaTansu_03 Rouka2F_ChaTansu_02
+  [38] Washitsu2F_ChaTansu_03 → Shinshitsu_Oshiire_01 Washitsu2F_Oshiire_01 Washitsu2F_Nagamochi_02 Rouka2F_ChaTansu_02
+  [39] Monooki_Nagamochi_01 → Monooki_Tsuzura_02 Monooki_Komebitsu_03 Kodomo_Tsuzura_03 Rouka2F_YofukuTansu_01 Rouka2FN_Tsuzura_01
+  [40] Monooki_Tsuzura_02 → Monooki_Nagamochi_01 Monooki_Komebitsu_03 Kodomo_Tansu_02 Rouka2F_YofukuTansu_01 Rouka2FN_Tsuzura_01
+  [41] Monooki_Komebitsu_03 → Monooki_Nagamochi_01 Monooki_Tsuzura_02 Kodomo_Tsuzura_03 Rouka2F_YofukuTansu_01 Rouka2FN_Tsuzura_01
+  [42] Kodomo_Oshiire_01 → Monooki_Komebitsu_03 Kodomo_Tansu_02 Kodomo_Tsuzura_03 Rouka2F_ChaTansu_02 Rouka2FN_ChaTansu_02
+  [43] Kodomo_Tansu_02 → Monooki_Komebitsu_03 Kodomo_Oshiire_01 Kodomo_Tsuzura_03 Rouka2F_YofukuTansu_01 Rouka2F_ChaTansu_02 Rouka2FN_Tsuzura_01 Rouka2FN_ChaTansu_02
+  [44] Kodomo_Tsuzura_03 → Monooki_Komebitsu_03 Kodomo_Oshiire_01 Kodomo_Tansu_02 Rouka2F_YofukuTansu_01 Rouka2F_ChaTansu_02 Rouka2FN_Tsuzura_01 Rouka2FN_ChaTansu_02
+  [45] Rouka2F_YofukuTansu_01 → *Daidokoro_Tsuzura_02 *Daidokoro_Komebitsu_04 Shinshitsu_Oshiire_01 Shinshitsu_YofukuTansu_02 Shinshitsu_Tansu_03 Washitsu2F_ChaTansu_03 Monooki_Nagamochi_01 Monooki_Tsuzura_02 Monooki_Komebitsu_03 Kodomo_Tansu_02 Rouka2F_ChaTansu_02
+  [46] Rouka2F_ChaTansu_02 → Shinshitsu_Tansu_03 Washitsu2F_Oshiire_01 Washitsu2F_Nagamochi_02 Washitsu2F_ChaTansu_03 Monooki_Komebitsu_03 Kodomo_Oshiire_01 Kodomo_Tansu_02 Kodomo_Tsuzura_03 Rouka2F_YofukuTansu_01 *Rouka_Tansu_01 *EngawaE_Komebitsu_01
+  [47] Rouka2FN_Tsuzura_01 → *Daidokoro_Tsuzura_02 *Daidokoro_Komebitsu_04 Monooki_Nagamochi_01 Monooki_Tsuzura_02 Monooki_Komebitsu_03 Kodomo_Tsuzura_03 Rouka2FN_ChaTansu_02
+  [48] Rouka2FN_ChaTansu_02 → Monooki_Komebitsu_03 Kodomo_Oshiire_01 Kodomo_Tansu_02 Kodomo_Tsuzura_03 Rouka2FN_Tsuzura_01 *Rouka_Tansu_01 *EngawaE_Komebitsu_01
+  [49] Rouka_Tansu_01 → Nando_Nagamochi_01 Daidokoro_Komebitsu_04 Ima_Tsuzura_03 Benjo_Tsuzura_01 Oku_Tansu_03 *Kura_YofukuTansu_03 Furo_Tsuzura_02 *Rouka2F_ChaTansu_02 *Rouka2FN_ChaTansu_02 EngawaE_Komebitsu_01
+  [50] EngawaE_Komebitsu_01 → Zashiki_Nagamochi_01 Oku_Tansu_03 Engawa_Nagamochi_02 *Kura_YofukuTansu_03 *Rouka2F_ChaTansu_02 *Rouka2FN_ChaTansu_02 Rouka_Tansu_01
+  任意两个容器之间最多转移 5 次；到不了的 0 对
+  能换楼层 / 去土蔵的容器：Daidokoro_Komebitsu_04 Daidokoro_Tsuzura_02 EngawaE_Komebitsu_01 Genkan_GetaBako_02 Kura_YofukuTansu_03 Rouka_Tansu_01 Rouka2F_ChaTansu_02 Rouka2F_YofukuTansu_01 Rouka2FN_ChaTansu_02 Rouka2FN_Tsuzura_01

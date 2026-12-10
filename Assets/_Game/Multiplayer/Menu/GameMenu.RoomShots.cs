@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using HakoOnna.Localization;
+using HakoOnna.Rules;
 using UnityEngine;
 
 namespace HakoOnna.Multiplayer
@@ -20,6 +21,9 @@ namespace HakoOnna.Multiplayer
     //   states          rooms of its own on the status ports (RoomBeacon), one in each state the list shows; then
     //                   开始游戏 takes the empty one, where no game runs, and the menu comes back saying it has gone
     //   version         rooms of its own, all of another version: 开始游戏 says so
+    //   voicehost, voicejoin  the lobby's voice (the user, 2026-12-04): one creates a room, the other joins it from
+    //                   the list, each takes a seat; both run with -hakoVoiceTone -hakoVoiceLog, so each must hear the
+    //                   other in the lobby and see the microphone by the other's name
     internal sealed partial class GameMenu
     {
         private static bool roomShotsRan, roomShotsGone;
@@ -75,6 +79,8 @@ namespace HakoOnna.Multiplayer
                 case "down": part = DownShots(folder, prefix); break;
                 case "states": part = StateShots(folder, prefix); break;
                 case "version": part = VersionShots(folder, prefix); break;
+                case "voicehost": part = VoiceHostShots(folder, prefix); break;
+                case "voicejoin": part = VoiceJoinShots(folder, prefix); break;
                 default: Debug.LogError("[RoomShots] Unknown -hakoRoomShotRole '" + role + "'."); break;
             }
             if (part != null) yield return part;
@@ -181,6 +187,57 @@ namespace HakoOnna.Multiplayer
             roomShotsGone = true;
             yield return Until(() => session.Leaving, 30f, "the room to give up");
             if (roomWaitFailed) roomShotsGone = false;
+        }
+
+        private IEnumerator VoiceHostShots(string folder, string prefix)
+        {
+            OpenCreate();
+            createName.value = "Kenji";
+            CreateServerRoom();
+            yield return Until(() => TopPage != null && TopPage.id == PageId.Lobby, 30f, "the room");
+            if (roomWaitFailed) yield break;
+            session.Ask(LobbyRules.Ask.Seat, 0);
+            SetFlag(folder, "voicehost.lobby", session.ServerRoom.ToString());
+            yield return Until(() => Flag(folder, "voicejoin.lobby"), 120f, "the joiner");
+            if (roomWaitFailed) yield break;
+            yield return VoiceCheck(folder, prefix, "voicehost");
+            yield return Until(() => Flag(folder, "voicejoin.heard"), 60f, "the joiner's check");
+            SetFlag(folder, "done.flag");
+        }
+
+        private IEnumerator VoiceJoinShots(string folder, string prefix)
+        {
+            yield return Until(() => Flag(folder, "voicehost.lobby"), 120f, "the host's room");
+            if (roomWaitFailed) yield break;
+            OpenRooms();
+            roomsName.value = "Ayaka";
+            yield return Wait(1.5f);
+            Move(TopPage, 1);
+            Activate(TopPage);
+            yield return Until(() => TopPage != null && TopPage.id == PageId.Lobby, 30f, "the room");
+            if (roomWaitFailed) yield break;
+            session.Ask(LobbyRules.Ask.Seat, 1);
+            SetFlag(folder, "voicejoin.lobby", session.ServerRoom.ToString());
+            yield return VoiceCheck(folder, prefix, "voicejoin");
+            yield return Until(() => Flag(folder, "done.flag"), 60f, "done.flag");
+        }
+
+        // Both talk the whole time (-hakoVoiceTone): after a few seconds each has heard the other and sees the mark.
+        private IEnumerator VoiceCheck(string folder, string prefix, string role)
+        {
+            yield return Wait(4f);
+            yield return Shot(folder, prefix + "01_lobby_voice");
+            var room = session.Room;
+            int heard = 0, marks = 0;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            heard = session.Voice ? session.Voice.FramesHeard : 0;
+#endif
+            if (room != null)
+                foreach (var member in room.Members)
+                    if (member.Id != session.LocalId && session.Speaking(member.Id)) marks++;
+            Debug.Log("[RoomShots] " + role + ": lobby voice frames heard " + heard + ", others marked talking " + marks +
+                      ", talking myself " + (session.Voice && session.Voice.Talking));
+            SetFlag(folder, role + ".heard", heard + " " + marks);
         }
 
         private IEnumerator VersionShots(string folder, string prefix)

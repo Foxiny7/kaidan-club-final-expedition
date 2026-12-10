@@ -24,6 +24,11 @@ namespace HakoOnna.Multiplayer
         private readonly Renderer body;
         private readonly Material skin;
         private readonly Bounds[] boxes;
+        private bool veiled;
+
+        // The crossing boxes' outline (`exit`), set quieter for words: the bar's colour for the rooms that hold one, and
+        // for the tag over the box itself (the user, 2026-12-04: “特别标注能上下楼和去土居的容器所在房间”).
+        internal static readonly Color Crossing = new Color(.52f, .72f, 1f);
 
         internal GhostSight(Camera camera, Transform avatar, LocalSession session)
         {
@@ -105,9 +110,12 @@ namespace HakoOnna.Multiplayer
             return true;
         }
 
+        // Yellow in her room, green in a room beside it, red when chosen. Blue: either end of a crossing pair, on her
+        // side as over there, so the way to another part of the house is told apart in any view (2026-12-04).
         private Material TargetMaterial(int current, int id, int choice)
         {
             if (id == choice) return selected;
+            if (session.Routes.IsGate(id)) return exit;
             return session.Routes.TransferKind(current, id) switch { 0 => reachable, 1 => otherRoom, _ => exit };
         }
 
@@ -158,6 +166,24 @@ namespace HakoOnna.Multiplayer
                 HudSkin.Text(new Rect(left ? rect.x + head + pad : rect.x, rect.y, rect.width - head - pad, rect.height),
                     text, font, tint);
             }
+        }
+
+        // Where a box's top is on her screen, in GUI pixels (y down); false when it is behind the camera.
+        internal bool OnScreen(int box, out Vector2 pixel)
+        {
+            var point = camera.WorldToScreenPoint(boxes[box].center + Vector3.up * boxes[box].extents.y);
+            pixel = new Vector2(point.x, Screen.height - point.y);
+            return point.z > 0;
+        }
+
+        // The peek (NetworkHider.Peek.cs): through an explorer's eyes none of her own marks are drawn. The outlines go
+        // and her own container is whole again; Show, or lifting the veil, brings them back.
+        internal void Veil(bool on)
+        {
+            if (on == veiled) return;
+            veiled = on;
+            foreach (var overlay in overlays) if (overlay) overlay.SetActive(!on);
+            foreach (var renderer in hidden) if (renderer) renderer.forceRenderingOff = !on;
         }
 
         internal void Show(int current, int target = -1, int room = -1)
@@ -238,6 +264,7 @@ namespace HakoOnna.Multiplayer
 
         private void Restore()
         {
+            veiled = false;
             foreach (var renderer in hidden) if (renderer) renderer.forceRenderingOff = false;
             hidden.Clear();
             foreach (var overlay in overlays)

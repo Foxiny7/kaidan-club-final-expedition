@@ -23,7 +23,7 @@ namespace HakoOnna.Art
         Push = 6,
         /// <summary>8 近战挥：柴刀、镰刀、木刀（Use）</summary>
         Melee = 8,
-        /// <summary>9 猎枪，两只手：SetRaised 抵肩瞄准，Use 开枪，Reload 装弹</summary>
+        /// <summary>9 猎枪：右手一只手拿（2026-12-04 起；左手留给手电），SetRaised 抵肩瞄准，Use 开枪，Reload 装弹（只有这时左手过来）</summary>
         Gun = 9,
     }
 
@@ -137,7 +137,7 @@ namespace HakoOnna.Art
     }
 
     /// <summary>
-    /// 探索者手上拿的物品（美术设定 5.2）：生成物品模型，放进右手（猎枪两只手），举起来、用一次、装弹时手和物品怎么动。
+    /// 探索者手上拿的物品（美术设定 5.2）：生成物品模型，放进右手（猎枪也是右手一只手，装弹时左手过来），举起来、用一次、装弹时手和物品怎么动。
     /// 加在探索者根节点（ExplorerVisual 那个物体）上：<c>var hands = ExplorerHands.For(visual);</c>
     /// <list type="bullet">
     /// <item>别人看到的（View = null）：控制器 Hands 层播上半身的片段，物品跟着片段里的右手。
@@ -145,7 +145,7 @@ namespace HakoOnna.Art
     ///   走着、蹲着时腿照常走，上半身按片段里胯的朝向拧过去（ExplorerHandsTracks；片段做的时候整个人是转着身的），转身、弯腰各有上限。
     ///   探测仪和猎枪不跟片段：物品按身体摆，手用 IK 握上去。</item>
     /// <item>自己看到的（View = 镜头）：不用片段（Hands 层权重一直是 0），物品按镜头摆（目录里的 view、viewRaised、viewMotion、viewReload），
-    ///   右手（猎枪加左手）用 IK 握上去；换东西时旧的往下出画面，新的再从下面上来。</item>
+    ///   右手用 IK 握上去（猎枪装弹时加左手）；换东西时旧的往下出画面，新的再从下面上来。</item>
     /// <item>手上没东西时什么骨头都不碰，Hands 层权重是 0。被抓、死了的时候用 <see cref="Clear"/>：马上收起来，不做过渡。</item>
     /// <item>每帧：Update 里 <see cref="Tick"/>（层的权重、动作计时），LateUpdate 里 <see cref="Place"/>（物品和手）。执行顺序 1000：
     ///   在 ExplorerVisual（-100）和程序摆手电、伸手（0）之后。编辑器里出图时自己调这两个。</item>
@@ -971,7 +971,7 @@ namespace HakoOnna.Art
             HandOnto(false, g, item, right - Vector3.up - fwd * .4f);
         }
 
-        // 拿法 9：枪按身体摆（端着 / 抵肩 / 装弹之间过渡），两只手 IK 握上去
+        // 拿法 9：枪按身体摆（端着 / 抵肩 / 装弹之间过渡），右手 IK 握上去，装弹时加左手
         void GunOnBody()
         {
             Body(out var shoulder, out var fwd, out var right);
@@ -1010,6 +1010,15 @@ namespace HakoOnna.Art
             item.SetPositionAndRotation(pos, rot);
             HandOnto(false, entry.grip, item, right - up - fwd * (.3f * aim));
             LeftOnGun(-right * .4f - up, -right * .3f - up);
+            // 左手不上枪的时候垂在身侧（用户 2026-12-04 单手持枪；端枪的动作本来是两只手的，左手会停在半空）。
+            // 拿着手电时游戏那边随后会把左手摆到手电上，盖过这里。
+            float free = 1f - (act == Act.Reload ? ReloadBlend() : 0f);
+            if (free > 0f && visual.LeftHand)
+            {
+                var top = visual.LeftHand.parent.parent.position;
+                visual.PlaceHand(true, top - up * .52f + fwd * .05f - right * .05f,
+                    Quaternion.LookRotation(-up + fwd * .15f, -right), -fwd - right * .3f, free);
+            }
         }
 
         void GunAt(Vector3 point, Vector3 at, Vector3 bore, out Vector3 pos, out Quaternion rot)
@@ -1137,9 +1146,16 @@ namespace HakoOnna.Art
             Fingers(visual, left, g, on);
         }
 
-        // 猎枪的左手：托着前托（跟着枪管转），装弹时捏着那一发的底火那头往里推；两个位置之间平滑地换（在枪的坐标里）
+        // 猎枪的左手（用户 2026-12-04：“现在单手使用猎枪，左手也可以用手电筒”）：平时不上枪——空着，或者由程序摆成拿手电的样子；
+        // 只有装弹时过来（跟着 ReloadBlend 过去、回来）：托着前托（跟着枪管转），捏着那一发的底火那头往里推；两个位置之间平滑地换（在枪的坐标里）
         void LeftOnGun(Vector3 elbowForend, Vector3 elbowLoad)
         {
+            float on = act == Act.Reload ? ReloadBlend() : 0f;
+            if (on <= 0f)
+            {
+                leftKnown = false;
+                return;
+            }
             Vector3 wrist;
             Quaternion frame;
             float curl, thumb;
@@ -1172,8 +1188,8 @@ namespace HakoOnna.Art
                 leftAt = Vector3.Lerp(leftAt, localAt, k);
                 leftRot = Quaternion.Slerp(leftRot, localRot, k);
             }
-            visual.PlaceHand(true, item.TransformPoint(leftAt), item.rotation * leftRot, loadingShell >= 0 ? elbowLoad : elbowForend);
-            visual.GripHand(true, curl, thumb);
+            visual.PlaceHand(true, item.TransformPoint(leftAt), item.rotation * leftRot, loadingShell >= 0 ? elbowLoad : elbowForend, on);
+            if (on > .5f) visual.GripHand(true, curl, thumb);
         }
 
         // 装弹的样子跟着时间走：掰开（打过的退出来、拿掉）、一发一发塞进去、合上

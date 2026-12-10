@@ -77,8 +77,8 @@ namespace HakoOnna.Art.EditorTools
             new Vector2(0f, 1.1f), new Vector2(-.45f, 1.1f), new Vector2(.45f, 1.1f),
         };
         const float BoxReach = 3.2f;        // 房间灯：这个距离内的容器算“照得到”
-        // 照亮范围 2026-12-03 用户 5 → 8 m（亮度不变）
-        const float LampRange = 8f, LampPeak = 4f;
+        // 照亮范围 2026-12-03 用户 5 → 8 m（亮度不变）；2026-12-04 用户（第一次实际游玩后）：“灯的照明范围和亮度全部翻倍”→ 16 m、8
+        const float LampRange = 16f, LampPeak = 8f;
         static readonly Color LampColor = new Color(1f, .58f, .26f);
         // 游戏镜头不开 HDR（PhaseOneSetup：allowHDR = false），超过 1 的通道直接截掉、颜色发白：火苗和玻璃罩的颜色都不超过 1
         static readonly Color LampGlassGlow = new Color(.9f, .45f, .14f);

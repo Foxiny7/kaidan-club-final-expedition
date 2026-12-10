@@ -22,6 +22,9 @@ namespace HakoOnna.Multiplayer
         private Camera mapCamera;
         private Vector3 mapCenter;
         private float mapOrbit, mapElevation, mapZoom;
+        // The user, 2026-12-05: WASD moves the open map (the explorer stands still); Space brings it back over them.
+        private Vector3 mapPan;
+        private const float MapPanReach = 45f;
         internal bool Mapping => mapCamera && mapCamera.enabled;
         // Rework 7.10: no map until someone has found the house plan (LocalSession.MapAvailable).
         private bool CanOpenMap => !taken && session.MapAvailable && (!IsServer || explorer.Role == Role.Explorer)
@@ -47,20 +50,22 @@ namespace HakoOnna.Multiplayer
                 map.Show(true);
                 map.Explode(config.mapFloorGap, 0);
                 for (int box = 0, count = SizeMapRecord(); box < count; box++)
-                    if (openedOnMap[box]) map.Tint(box, HouseMapProxy.ExplorerOpened);
+                    if (openedOnMap[box]) map.Tint(box, OpenedColour(box));
                 int room = session.Routes.RoomAt(transform.position);
                 FilterExplorerMap(room >= 0 && session.Routes.rooms[room].floor == 1 ? 1 : 0);
                 mapOrbit = yaw;
                 mapElevation = 55;
                 mapZoom = config.mapOrbitDistance;
                 mapCenter = MapTarget(room);
+                mapPan = Vector3.zero;
             }
             else
             {
                 map.Highlight(-1);
                 map.Show(false);
             }
-            mapCamera.enabled = open;
+            // Closed without ever having been open (no map camera yet): nothing to switch back.
+            if (mapCamera) mapCamera.enabled = open;
             playerCamera.enabled = !open;
         }
 
@@ -87,6 +92,17 @@ namespace HakoOnna.Multiplayer
                 if (keyboard.zKey.wasPressedThisFrame) FilterExplorerMap(0);
                 if (keyboard.xKey.wasPressedThisFrame) FilterExplorerMap(1);
                 if (keyboard.cKey.wasPressedThisFrame) FilterExplorerMap(2);
+                var pan = new Vector2(
+                    (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0),
+                    (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0));
+                if (pan.sqrMagnitude > 0f)
+                {
+                    // Along the ground as the map is turned: W is up the screen.
+                    float speed = mapZoom * (keyboard.leftShiftKey.isPressed ? 1.6f : .8f);
+                    var step = Quaternion.Euler(0f, mapOrbit, 0f) * new Vector3(pan.x, 0f, pan.y).normalized;
+                    mapPan = Vector3.ClampMagnitude(mapPan + step * speed * Time.unscaledDeltaTime, MapPanReach);
+                }
+                if (keyboard.spaceKey.wasPressedThisFrame) mapPan = Vector3.zero;
             }
             if (mouse != null)
             {
@@ -100,7 +116,7 @@ namespace HakoOnna.Multiplayer
             }
             int room = session.Routes.RoomAt(transform.position);
             session.Map.Highlight(room);
-            mapCenter = Vector3.Lerp(mapCenter, MapTarget(room), 1 - Mathf.Exp(-6 * Time.unscaledDeltaTime));
+            mapCenter = Vector3.Lerp(mapCenter, MapTarget(room) + mapPan, 1 - Mathf.Exp(-6 * Time.unscaledDeltaTime));
             var rotation = Quaternion.Euler(mapElevation, mapOrbit, 0);
             mapCamera.transform.SetPositionAndRotation(mapCenter - rotation * Vector3.forward * mapZoom, rotation);
         }
@@ -108,15 +124,18 @@ namespace HakoOnna.Multiplayer
         private void DrawExplorerMap()
         {
             var map = session.Map;
+            DrawMapDoors();   // NetworkPlayer.MapDoors.cs
             for (int i = 0; i < map.roomAnchors.Length; i++)
                 if (map.roomHighlights[i]) DrawMapLabel(map.roomAnchors[i], UiText.Room(session.Routes, i));
             for (int i = 0; i < map.landmarks.Length; i++)
                 DrawMapLabel(map.landmarks[i], UiText.Landmark(map.landmarkLabels[i]));
             DrawMapExtras();   // NetworkPlayer.Minimap.cs: the well, the incinerator, the ways, the sound range
+            DrawMapSelf();
+            DrawMapLegend();
             HudSkin.Fall(new Rect(0, Screen.height - HudSkin.Px(130), Screen.width, HudSkin.Px(130)), .7f);
             HudSkin.Line(HudSkin.Px(56), Screen.height - HudSkin.Px(62), Screen.width - HudSkin.Px(112), HudSkin.Faded(HudSkin.Paper, .25f));
-            HudSkin.TextFit(new Rect(HudSkin.Px(56), Screen.height - HudSkin.Px(54), Screen.width - HudSkin.Px(112), HudSkin.Px(32)),
-                GameText.Get("map.help", config.explorerMapKey), 17f, HudSkin.Faded(HudSkin.Paper, .62f),
+            HudSkin.Keys(new Rect(HudSkin.Px(56), Screen.height - HudSkin.Px(54), Screen.width - HudSkin.Px(112), HudSkin.Px(32)),
+                GameText.Get("map.help", config.explorerMapKey), 17f, HudSkin.Faded(HudSkin.Paper, .72f),
                 TextAnchor.MiddleCenter, HudSkin.Face.Sans);
         }
 
@@ -150,8 +169,15 @@ namespace HakoOnna.Multiplayer
         // Every peer runs this for every explorer whose open container changes (ShowOpenBox). openBox only names a
         // container once a search has finished and it opened: unlocking it, or being pulled into an occupied one,
         // never gets here.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // The shot tool's map keys (ItemShots): the map moved by `by` metres, as W A S D move it.
+        internal void TestPanMap(Vector3 by) => mapPan = Vector3.ClampMagnitude(mapPan + by, MapPanReach);
+#endif
+
         internal void RecordOpenedOnMap(int box)
         {
+            // The server keeps who opened what, for a player who comes back (LocalSession.Rejoin.cs).
+            if (IsServer && session) session.NoteOpened(MatchId, box);
             if (IsOwner)
             {
                 MarkOpenedOnMap(box);
@@ -171,7 +197,17 @@ namespace HakoOnna.Multiplayer
                 teammateOpened[box] = false;
                 unseenTeammateBoxes--;
             }
-            if (Mapping) session.Map.Tint(box, HouseMapProxy.ExplorerOpened);
+            if (Mapping) session.Map.Tint(box, OpenedColour(box));
+        }
+
+        // A container this player searched: blue while it still holds something, green once empty (the user,
+        // 2026-12-05; LocalSession.BoxHolds.cs).
+        private Color OpenedColour(int box) => session.BoxHolds(box) ? HouseMapProxy.ExplorerLeft : HouseMapProxy.ExplorerOpened;
+
+        // Every screen's own explorer, as the server tells that a container went empty or holds something again.
+        internal void RetintMapBox(int box)
+        {
+            if (IsOwner && Mapping && box >= 0 && box < openedOnMap.Length && openedOnMap[box]) session.Map.Tint(box, OpenedColour(box));
         }
 
         // A teammate opened it: it stays yellow until this player sees it, then or later.

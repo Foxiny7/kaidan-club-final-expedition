@@ -30,7 +30,8 @@ namespace HakoOnna.Multiplayer
             counts = new NetworkList<int>(null, NetworkVariableReadPermission.Owner);
         }
 
-        // Server: the bag as the rules have it, to its owner. A bag picked up adds two places (rework 7.3).
+        // Server: the bag as the rules have it, to its owner. A bag picked up adds places (rework 7.3; 2026-12-04:
+        // seven, nine with one bag, ten with two).
         private void SyncBag()
         {
             while (slots.Count < explorer.Capacity) slots.Add(-1);
@@ -47,12 +48,19 @@ namespace HakoOnna.Multiplayer
         }
 
         // The flashlight is in the left hand whatever the right one holds (the user, 2026-12-03: F switches it, and a
-        // one-handed thing goes in the right hand beside it); it only has to be in the bag. A two-handed thing in hand
-        // (the shotgun: ExplorerHands' HoldStyle.Gun, the left hand on the forend) puts it out.
-        internal static bool TwoHanded(int kind) => kind == (int)ItemKind.Shotgun;
-
+        // one-handed thing goes in the right hand beside it); it only has to be in the bag. The shotgun is held in one
+        // hand too now and no longer puts it out (the user, 2026-12-04: “现在单手使用猎枪，左手也可以用手电筒”).
         // Server.
-        private bool LampFree => explorer != null && explorer.Has(ItemKind.Flashlight) && !TwoHanded(heldItem.Value);
+        private bool LampFree => explorer != null && explorer.Has(ItemKind.Flashlight);
+
+        // Only the shotgun's reload takes both hands: for as long as it runs the flashlight is dark and F does nothing,
+        // and it shines again by itself afterwards if it was on 【建议】. The switch (lampOn) is not touched: the server
+        // tells every screen that both hands are on the gun (handsShown, NetworkPlayer.Hands.cs), and a screen shows
+        // the flashlight only when LampShines.
+        // Server.
+        private bool Reloading => serverUse == Use.Reload;
+        // Every screen.
+        private bool LampShines => lampOn.Value && (handsShown.Value & HandsBothBusy) == 0;
 
         private Transform Primitive(PrimitiveType type, string name, Transform parent, Vector3 scale)
         {
@@ -116,7 +124,7 @@ namespace HakoOnna.Multiplayer
 
         private void ReadEquipmentKeys(Keyboard keyboard)
         {
-            // 1–6, and 7 8 9 0 for the places a bag adds (Digit0 follows Digit9).
+            // 1–9, then 0 for the tenth place (Digit0 follows Digit9); the bag has seven to ten places (2026-12-04).
             for (var i = 0; i < slots.Count && i < 10; i++)
                 if (keyboard[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame)
                     SelectSlotRpc(i, false);
@@ -144,26 +152,40 @@ namespace HakoOnna.Multiplayer
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void ToggleLampRpc()
         {
-            if (!LampFree) return;
+            // With the metal detector in hand F is the detector's switch, and the flashlight keeps the state it had
+            // (the user, 2026-12-04: “按F开关”; NetworkPlayer.Detector.cs).
+            if (SwitchDetector()) return;
+            if (!LampFree || Reloading) return;
             lampOn.Value = !lampOn.Value && LampHasCharge;
             // The switch clicks for everyone near, also on a flat battery (NetworkPlayer.ItemSounds.cs).
             ItemSoundRpc(ItemCue.LampClick);
+        }
+
+        // The others' screens: the beam eased toward the angles, which come only 15 times a second (NetworkPlayer.cs).
+        private Quaternion shownLamp;
+        private bool shownLampSet;
+
+        private Quaternion ShownLampRotation()
+        {
+            var target = Quaternion.Euler(lampAngles.Value.x, lampAngles.Value.y, 0);
+            shownLamp = shownLampSet ? Quaternion.Slerp(shownLamp, target, 1f - Mathf.Exp(-20f * Time.deltaTime)) : target;
+            shownLampSet = true;
+            return shownLamp;
         }
 
         // The flashlight shows in the left hand while it is on, and on one's own screen also while it is the thing in
         // hand (switched off, the right hand empty). Off and something else in hand, it is put away.
         private void UpdateEquipmentPose()
         {
-            bool equipped = lampOn.Value || IsOwner && heldItem.Value == (int)ItemKind.Flashlight;
+            bool equipped = LampShines || IsOwner && heldItem.Value == (int)ItemKind.Flashlight;
             lampModel.gameObject.SetActive(equipped);
             if (!equipped) return;
-            var rotation = IsOwner ? playerCamera.transform.rotation :
-                Quaternion.Euler(lampAngles.Value.x, lampAngles.Value.y, 0);
+            var rotation = IsOwner ? playerCamera.transform.rotation : ShownLampRotation();
             var eye = IsOwner ? playerCamera.transform.position :
                 ActingEye(transform.position + Vector3.up * CurrentEyeHeight);
             PlaceLamp(eye, rotation);
             PlaceBeam(eye, rotation);
-            beam.enabled = lampOn.Value;
+            beam.enabled = LampShines;
         }
 
         // The light source sits straight below the eye so that objects cast visible shadows (2026-11-26, after the
@@ -205,7 +227,8 @@ namespace HakoOnna.Multiplayer
         private void UpdateInspectionPose()
         {
             var camera = playerCamera.transform;
-            var eye = transform.position + Vector3.up * CurrentEyeHeight;
+            // On a client the owner's own stand-in (NetworkPlayer.Predict.cs), otherwise where the server has the pawn.
+            var eye = ViewFeet + Vector3.up * ViewEyeHeight;
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             approach = Mathf.MoveTowards(approach, requested >= 0 ? 1 : 0, Time.deltaTime * 3.5f);
             float weight = Mathf.SmoothStep(0, 1, approach);
@@ -278,6 +301,8 @@ namespace HakoOnna.Multiplayer
 
         // The bag along the bottom: a small picture of each thing with its name under it, the one in hand on a stain
         // of blood. The others stand back a few seconds after the bag last changed.
+        // Seven places at the start, nine with one bag, ten with two (2026-12-04): ten are 1040 of a 1920-wide screen
+        // and 690 of a 1280-wide one. Each shows the number key that selects it: 1 to 9, and 0 for the tenth.
         private void DrawHotbar()
         {
             int places = Mathf.Max(1, slots.Count);
@@ -299,7 +324,8 @@ namespace HakoOnna.Multiplayer
             for (int i = 0; i < slots.Count; i++)
             {
                 var place = new Rect(left + i * width, top, width, HudSkin.Px(98));
-                HudSkin.Slot(place, i + 1,
+                // The key that selects it: the tenth place is on 0.
+                HudSkin.Slot(place, (i + 1) % 10,
                     slots[i] < 0 ? null : i < counts.Count && counts[i] > 1
                         ? UiText.Item((ItemKind)slots[i]) + " \u00d7" + counts[i] : UiText.Item((ItemKind)slots[i]),
                     slots[i] < 0 ? null : HudSkin.Icon((ItemKind)slots[i]), i == selected.Value, rest);

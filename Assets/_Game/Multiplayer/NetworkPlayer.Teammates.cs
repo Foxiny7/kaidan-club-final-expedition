@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using HakoOnna.Art;
 using HakoOnna.Localization;
+using HakoOnna.Rules;
 using UnityEngine;
 
 namespace HakoOnna.Multiplayer
@@ -11,13 +12,18 @@ namespace HakoOnna.Multiplayer
     //  - A portrait lights while that teammate is within voice range and so would hear you; reached only over the
     //    walkie-talkie (both carry a charged one, and too far apart to be muted), it lights cool 【建议】.
     //  - While they are heard talking, small bars move beside it, cool when it comes over the radio 【建议】.
-    //  - Once you have found their body, it turns over to a black-and-white funeral photo (遗影) and nothing else:
-    //    no ribbons, no place written. Dead and not found, it stays as it was and simply never lights.
+    //  - The moment 郁子 takes or executes them, it turns over to a black-and-white funeral photo (遗影) and nothing
+    //    else: no ribbons, no place written. On every screen at once (the user, 2026-12-04: everyone is told when
+    //    someone is caught); until then it turned only for those who had found the body or met someone who had.
+    //  - Under each, the character's name and in brackets the name the player typed for the room (the user,
+    //    2026-12-04: “游戏内带上游戏ID”; UiText.Explorer).
     //  - Out of the gate: a paper slip “已逃出” across it; gone from the game: “已离线” 【建议】.
     // The portraits are rendered from the explorer models (Hako/Art/队友栏, Resources/Portraits), already cut round.
     public sealed partial class NetworkPlayer
     {
         private const float CardSize = 80f, CardLabel = 26f, CardGap = 16f, CardMargin = 30f;
+        // How far a long name (character and player) may run to the left under a card before it is set smaller 【占位】.
+        private const float NameWide = 260f;
         private const float FlipSeconds = .7f;
         // The glow is drawn this much (of the portrait's width) beyond it on every side.
         private const float HaloGrow = .15f;
@@ -105,7 +111,7 @@ namespace HakoOnna.Multiplayer
             var mates = session.Mates;
             int count = 0;
             foreach (var mate in mates)
-                if (mate.Client != OwnerClientId) count++;
+                if (mate.Client != MatchId) count++;
             if (count == 0) return;
             float size = HudSkin.Px(CardSize), label = HudSkin.Px(CardLabel), gap = HudSkin.Px(CardGap);
             float height = count * (size + label) + (count - 1) * gap;
@@ -113,7 +119,7 @@ namespace HakoOnna.Multiplayer
             bool repaint = Event.current.type == EventType.Repaint;
             foreach (var mate in mates)
             {
-                if (mate.Client == OwnerClientId) continue;
+                if (mate.Client == MatchId) continue;
                 var card = new Rect(x, y, size, size);
                 cardsDrawn.Add(card);
                 DrawMate(card, label, mate, repaint);
@@ -192,7 +198,9 @@ namespace HakoOnna.Multiplayer
             }
             else
             {
-                float bright = state == LocalSession.MateState.Escaped ? .72f : state == LocalSession.MateState.Left ? .35f :
+                // Away (the connection lost, the seat held): as dim as one who left, under its own slip.
+                bool away = state == LocalSession.MateState.Away;
+                float bright = state == LocalSession.MateState.Escaped ? .72f : state == LocalSession.MateState.Left || away ? .35f :
                     Mathf.Lerp(.5f, 1f, lit);
                 var tint = Color.Lerp(Color.white, new Color(.8f, .9f, 1f), look.Cool * (1f - look.Lit));
                 var edge = Color.Lerp(HudSkin.Faded(HudSkin.Paper, .24f), HudSkin.Faded(HudSkin.Paper, .95f), look.Lit);
@@ -210,11 +218,37 @@ namespace HakoOnna.Multiplayer
                 if (look.Talk > .02f && squeeze > .9f) Talking(card, look.Talk, talkRadio);
                 if (state == LocalSession.MateState.Escaped) Slip(face, GameText.Get("hud.mateEscaped"), 1f);
                 else if (state == LocalSession.MateState.Left) Slip(face, GameText.Get("hud.mateLeft"), .8f);
+                else if (away)
+                {
+                    // 连接中断, and over it the seconds their seat is still held (LocalSession.Rejoin.cs).
+                    Slip(face, GameText.Get("hud.mateAway"), .9f);
+                    int left = Mathf.Max(0, Mathf.CeilToInt(mate.AwayUntil - Time.unscaledTime));
+                    HudSkin.TextFit(new Rect(face.x, face.y + face.height * .14f, face.width, HudSkin.Px(24)),
+                        GameText.Get("hud.mateAwayLeft", left), 17f, HudSkin.Faded(HudSkin.Paper, .9f));
+                }
             }
 
-            HudSkin.TextFit(new Rect(card.x - HudSkin.Px(14), card.yMax + HudSkin.Px(3), card.width + HudSkin.Px(28), label - HudSkin.Px(4)),
-                GameText.Get("explorer." + name), 17f,
-                HudSkin.Faded(HudSkin.Paper, dead ? .5f : state == LocalSession.MateState.Alive ? Mathf.Lerp(.62f, 1f, lit) : .55f));
+            // Their health (2026-12-09), a thin line along the foot of the portrait: red when low. Not on her screen, which
+            // is never told it (LocalSession.Team.cs).
+            if (!back && mate.Health >= 0 && (state == LocalSession.MateState.Alive || state == LocalSession.MateState.Away))
+            {
+                var line = new Rect(card.x + card.width * .14f, card.yMax - HudSkin.Px(1), card.width * .72f, HudSkin.Px(4));
+                bool low = mate.Health < config.lowHealth;
+                HudSkin.Bar(line, HudSkin.Faded(Color.black, .7f));
+                HudSkin.Bar(new Rect(line.x, line.y, line.width * Mathf.Clamp01(mate.Health / (float)MatchRules.MaxHealth), line.height),
+                    low ? HudSkin.Red : HudSkin.Faded(HudSkin.Paper, .85f));
+            }
+
+            // The character and, in brackets, the player (the user, 2026-12-04: “游戏内带上游戏ID”). Centred under the
+            // portrait while it fits there; a longer one runs out to the left from the card's right side 【建议】, and
+            // only past NameWide is it set smaller.
+            string shown = UiText.Explorer(System.Array.IndexOf(ExplorerVisual.Names, name), mate.Name);
+            var under = new Rect(card.x - HudSkin.Px(14), card.yMax + HudSkin.Px(3), card.width + HudSkin.Px(28), label - HudSkin.Px(4));
+            var ink = HudSkin.Faded(HudSkin.Paper, dead ? .5f : state == LocalSession.MateState.Alive ? Mathf.Lerp(.62f, 1f, lit) : .55f);
+            if (HudSkin.Size(shown, 17f).x <= under.width) HudSkin.TextFit(under, shown, 17f, ink);
+            else
+                HudSkin.TextFit(new Rect(under.xMax - HudSkin.Px(NameWide), under.y, HudSkin.Px(NameWide), under.height), shown, 17f, ink,
+                    TextAnchor.MiddleRight);
         }
 
         // The round portrait; the initial on a dark disc when there is none.

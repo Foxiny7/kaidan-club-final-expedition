@@ -8,6 +8,8 @@ namespace HakoOnna.Multiplayer
     {
         private readonly NetworkVariable<int> container = new(-1, NetworkVariableReadPermission.Owner);
         private readonly NetworkVariable<double> readyAt = new(0, NetworkVariableReadPermission.Owner);
+        // How long the last wait was, for the bar under her room line (NetworkHider.Views.cs).
+        private readonly NetworkVariable<float> readyLength = new(1f, NetworkVariableReadPermission.Owner);
         private LocalSession session;
         private Transform view, body;
         private GhostSight sight;
@@ -18,6 +20,8 @@ namespace HakoOnna.Multiplayer
 
         public override void OnNetworkSpawn()
         {
+            useGUILayout = false;   // her HUD places everything itself: no layout pass each frame (2026-12-05)
+            InitializeRejoin();   // NetworkHider.Rejoin.cs
             session = FindFirstObjectByType<LocalSession>();
             view = transform.Find("HiderView");
             body = transform.Find("Body");
@@ -47,7 +51,7 @@ namespace HakoOnna.Multiplayer
 #endif
                 while (!session.Rules.CanHideIn(start)) start = (start + 1) % session.Containers.Length;
                 container.Value = start;
-                session.Rules.PlaceHakoOnna(checked((int)OwnerClientId), Current);
+                session.Rules.PlaceHakoOnna(RulesId, Current);
             }
             if (!IsOwner) return;
             if (!IsServer) RequestSafeRpc();
@@ -104,7 +108,7 @@ namespace HakoOnna.Multiplayer
         private void TransferRpc(int destination)
         {
             session.Rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
-            if (!session.Routes.CanTransfer(Current, destination) || !session.Rules.TryTransfer(checked((int)OwnerClientId), destination))
+            if (!session.Routes.CanTransfer(Current, destination) || !session.Rules.TryTransfer(RulesId, destination))
             {
                 DeniedRpc();
                 return;
@@ -112,10 +116,12 @@ namespace HakoOnna.Multiplayer
             var origin = session.Containers[destination].transform.position;
             byte kind = (byte)session.Routes.TransferKind(Current, destination);
             container.Value = destination;
-            readyAt.Value = NetworkManager.ServerTime.Time + session.Config.ToRulesSettings().TransferCooldownSeconds;
-            foreach (var peer in NetworkManager.ConnectedClientsList)
-                if (peer.PlayerObject && peer.PlayerObject.TryGetComponent<NetworkPlayer>(out var explorer))
-                    explorer.HearRoll(origin);
+            // As long as the rules now make it (2026-12-05: 25 s down to 12 as the padlocks are opened).
+            readyLength.Value = (float)session.Rules.TransferCooldown;
+            readyAt.Value = NetworkManager.ServerTime.Time + readyLength.Value;
+            // Every explorer's pawn, also one whose connection is lost (the dead who watch it still hear).
+            foreach (var explorer in NetworkPlayer.All.ToArray())
+                if (explorer && explorer.IsSpawned) explorer.HearRoll(origin);
             OwnRollRpc(kind);
         }
 

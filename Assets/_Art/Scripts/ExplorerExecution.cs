@@ -335,6 +335,43 @@ namespace HakoOnna.Art
         float clock;
         bool frozen;
 
+        /// <summary>
+        /// 不经处决、直接倒下（2026-12-09 生命值归零：被她爪伤、以后的游魂和坏蘑菇）：照模型这一帧的姿势复制一具尸体留在原地，
+        /// 按物理瘫下去，和处决的尸体一样躺到对局结束。原来的模型藏不藏由程序决定。push：开始时的速度（米每秒）。
+        /// </summary>
+        public static ExplorerCorpse FallFrom(ExplorerVisual model, Vector3 push)
+        {
+            if (model == null) return null;
+            var root = model.transform;
+            var copy = Object.Instantiate(root.gameObject, root.position, root.rotation);
+            copy.name = root.name + "_Corpse";
+            copy.transform.localScale = root.lossyScale;
+            var visual = copy.GetComponent<ExplorerVisual>();
+            if (visual != null) visual.SetFirstPerson(false);   // 倒下的人自己的客户端上模型只投影子
+            foreach (var b in copy.GetComponentsInChildren<Behaviour>(true)) b.enabled = false;
+            foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
+                if (visual == null || r != visual.Arms) r.enabled = true;
+            var corpse = copy.AddComponent<ExplorerCorpse>();
+            var animator = model.Animator;
+            bool human = animator != null && animator.isHuman;
+            // 原模型的骨头 → 复制品里同一路径的骨头
+            Transform Same(HumanBodyBones bone)
+            {
+                var t = human ? animator.GetBoneTransform(bone) : null;
+                if (t == null) return null;
+                string path = t.name;
+                for (var p = t.parent; p != null && p != root; p = p.parent) path = p.name + "/" + path;
+                return copy.transform.Find(path);
+            }
+            corpse.Begin(Same(HumanBodyBones.Hips), Same(HumanBodyBones.Spine), Same(HumanBodyBones.UpperChest) ?? Same(HumanBodyBones.Chest),
+                Same(HumanBodyBones.Head),
+                new[] { Same(HumanBodyBones.LeftUpperArm), Same(HumanBodyBones.LeftLowerArm), Same(HumanBodyBones.LeftHand),
+                        Same(HumanBodyBones.RightUpperArm), Same(HumanBodyBones.RightLowerArm), Same(HumanBodyBones.RightHand) },
+                new[] { Same(HumanBodyBones.LeftUpperLeg), Same(HumanBodyBones.LeftLowerLeg), Same(HumanBodyBones.LeftFoot),
+                        Same(HumanBodyBones.RightUpperLeg), Same(HumanBodyBones.RightLowerLeg), Same(HumanBodyBones.RightFoot) }, push);
+            return corpse;
+        }
+
         /// <summary>arms：左上臂、左前臂、左手、右上臂、右前臂、右手；legs：左大腿、左小腿、左脚、右大腿、右小腿、右脚（没有的给 null）。push：开始时的速度（米每秒）。</summary>
         internal void Begin(Transform hips, Transform spine, Transform chest, Transform head, Transform[] arms, Transform[] legs, Vector3 push)
         {

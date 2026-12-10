@@ -11,8 +11,10 @@ namespace HakoOnna.Multiplayer
     //     the wait goes with the thing whoever carries it (the server sends the owner when each is usable again); a
     //     blade or the shotgun can strike again only after the weapon's pace (the owner times it from the swing, every
     //     weapon carried waits, as the rules have it); the shotgun waits for its reload to finish.
-    //   The charge: the flashlight's and the walkie-talkie's, which stay with the explorer (rework 7.9; the walkie-
-    //     talkie's rule is MatchRules.Radio.cs).
+    //   The charge: the flashlight's, the walkie-talkie's and the metal detector's (2026-12-04), which stay with
+    //     the explorer (rework 7.9; MatchRules.Radio.cs, MatchRules.Detector.cs).
+    //   How many lie in a place (keys, batteries, and whatever else MatchRules.Stacks lets pile up) is written after
+    //     the thing's name by DrawHotbar; nothing here depends on the kind or on how many places the bag has.
     public sealed partial class NetworkPlayer
     {
         // Server-written, owner-read: when the dip needle, the blood mirror, the photo frame and the kokkuri sheet are
@@ -75,7 +77,8 @@ namespace HakoOnna.Multiplayer
 
         // Owner: 0–1 left in this thing, or -1 for a thing without a charge.
         private float ChargeOf(ItemKind kind) =>
-            kind == ItemKind.Flashlight ? ChargePercent / 100f : kind == ItemKind.Radio ? RadioPercent / 100f : -1f;
+            kind == ItemKind.Flashlight ? ChargePercent / 100f : kind == ItemKind.Radio ? RadioPercent / 100f :
+            kind == ItemKind.MetalDetector ? DetectorPercent / 100f : -1f;
 
         // DrawHotbar, on each place that holds something.
         private void DrawSlotState(Rect slot, ItemKind kind, bool inHand, float rest)

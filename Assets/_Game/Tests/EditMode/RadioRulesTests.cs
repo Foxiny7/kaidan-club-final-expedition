@@ -95,20 +95,78 @@ namespace HakoOnna.Tests
             Assert.AreEqual(.9, rules.RadioCharge(Explorer), 1e-9, "and nothing is spent");
         }
 
+        // The user, 2026-12-04: “对讲机固定俩台 优先给没自带道具的”. The seats are 大辅 0, 美穗 1, 健太 2, 由香 3,
+        // 直树 4 (ExplorerVisual.Names); Miho brings her camera, Naoki his car key.
         [Test]
-        public void TwoDifferentSeatsStartWithARadio()
+        public void TwoRadiosGoFirstToThoseWhoBringNothingOfTheirOwn()
         {
-            var seats = new[] { 0, 2, 3, 4 };
-            for (int seed = 0; seed < 50; seed++)
+            Assert.AreEqual(ItemKind.Camera, MatchRules.CharacterItem(MatchRules.MihoSeat));
+            Assert.AreEqual(ItemKind.CarKey, MatchRules.CharacterItem(MatchRules.NaokiSeat));
+            Assert.AreEqual(1, MatchRules.MihoSeat);
+            Assert.AreEqual(4, MatchRules.NaokiSeat);
+            foreach (int seat in new[] { 0, 2, 3 }) Assert.IsNull(MatchRules.CharacterItem(seat), "seat " + seat);
+
+            var counts = new int[5];
+            for (int seed = 0; seed < 300; seed++)
             {
-                var picked = MatchRules.PickRadioSeats(seats, 2, new Random(seed));
+                var picked = MatchRules.PickRadioSeats(new[] { 0, 1, 2, 3, 4 }, 2, new Random(seed));
                 Assert.AreEqual(2, picked.Count);
-                Assert.AreNotEqual(picked[0], picked[1]);
-                CollectionAssert.IsSubsetOf(picked, seats);
-                CollectionAssert.AreEqual(picked, MatchRules.PickRadioSeats(seats, 2, new Random(seed)), "the same for the whole match");
+                Assert.Less(picked[0], picked[1], "ascending, no seat twice");
+                foreach (int seat in picked) counts[seat]++;
             }
-            CollectionAssert.AreEqual(new[] { 3 }, MatchRules.PickRadioSeats(new[] { 3 }, 2, new Random(1)), "alone: the one seat");
-            Assert.IsEmpty(MatchRules.PickRadioSeats(Array.Empty<int>(), 2, new Random(1)));
+            Assert.AreEqual(0, counts[MatchRules.MihoSeat], "three explorers bring nothing: Miho never gets one");
+            Assert.AreEqual(0, counts[MatchRules.NaokiSeat], "nor Naoki");
+            foreach (int seat in new[] { 0, 2, 3 }) Assert.Greater(counts[seat], 150, "seat " + seat + ": about two matches in three");
+        }
+
+        [Test]
+        public void TwoRadiosAreOutEvenWhenOnlyOneExplorerBringsNothing()
+        {
+            bool miho = false, naoki = false;
+            for (int seed = 0; seed < 100; seed++)
+            {
+                var picked = MatchRules.PickRadioSeats(new[] { MatchRules.MihoSeat, 2, MatchRules.NaokiSeat }, 2, new Random(seed));
+                Assert.AreEqual(2, picked.Count);
+                CollectionAssert.Contains(picked, 2, "the one who brings nothing always has one");
+                miho |= picked.Contains(MatchRules.MihoSeat);
+                naoki |= picked.Contains(MatchRules.NaokiSeat);
+            }
+            Assert.IsTrue(miho && naoki, "the second one goes to either of the two, by the draw");
+            CollectionAssert.AreEqual(new[] { MatchRules.MihoSeat, MatchRules.NaokiSeat },
+                MatchRules.PickRadioSeats(new[] { MatchRules.NaokiSeat, MatchRules.MihoSeat }, 2, new Random(7)), "nobody brings nothing: both get one");
+        }
+
+        [Test]
+        public void FewerExplorersThanRadiosAllGetOne()
+        {
+            CollectionAssert.AreEqual(new[] { 0 }, MatchRules.PickRadioSeats(new[] { 0 }, 2, new Random(3)), "alone: one radio");
+            CollectionAssert.AreEqual(new[] { 0, 3 }, MatchRules.PickRadioSeats(new[] { 3, 0, 3, -1 }, 2, new Random(3)), "a seat counts once");
+            Assert.IsEmpty(MatchRules.PickRadioSeats(new[] { 0, 2 }, 0, new Random(3)));
+            Assert.IsEmpty(MatchRules.PickRadioSeats(null, 2, new Random(3)));
+            Assert.Throws<ArgumentNullException>(() => MatchRules.PickRadioSeats(new[] { 0 }, 2, null));
+        }
+
+        // The two handed out reach each other from the start, whoever plays.
+        [Test]
+        public void TheRadiosHandedOutAtTheStartReachEachOther()
+        {
+            foreach (var seats in new[] { new[] { 0, 1, 2, 3, 4 }, new[] { 1, 2, 4 }, new[] { 1, 4 } })
+            {
+                var fresh = new MatchRules(new RulesSettings(2, 3, 1.5), ItemKind.Gasoline);
+                fresh.AddContainer(Box);
+                var radios = MatchRules.PickRadioSeats(seats, 2, new Random(11));
+                foreach (int seat in seats)
+                {
+                    // As NetworkPlayer.InitializeItems does: the thing of their own, then the radio.
+                    var player = fresh.AddExplorer(10 + seat);
+                    var own = MatchRules.CharacterItem(seat);
+                    if (own.HasValue) Assert.GreaterOrEqual(player.Receive(own.Value, 1), 0);
+                    if (radios.Contains(seat)) Assert.GreaterOrEqual(player.Receive(ItemKind.Radio, 1), 0);
+                }
+                fresh.AdvanceTo(0);
+                CollectionAssert.AreEqual(new[] { 10 + radios[1] }, fresh.RadioListeners(10 + radios[0]));
+                CollectionAssert.AreEqual(new[] { 10 + radios[0] }, fresh.RadioListeners(10 + radios[1]));
+            }
         }
     }
 }

@@ -136,7 +136,9 @@ namespace HakoOnna.Tests
         [Test]
         public void EveryThingHasAModelAndASize()
         {
-            var kinds = ItemPlacement.ItemsFor(5).Distinct().Concat(new[] { ItemKind.BoxKey, ItemKind.RoomKey, ItemKind.GardenKey, ItemKind.GateKey });
+            // The house plan is no longer in the containers' list (2026-12-04: the yamabushi carries it) but still lies
+            // on the floor once he is gone through.
+            var kinds = ItemPlacement.ItemsFor(5).Distinct().Concat(new[] { ItemKind.BoxKey, ItemKind.RoomKey, ItemKind.GardenKey, ItemKind.GateKey, ItemKind.Map });
             foreach (var kind in kinds)
             {
                 Assert.IsNotNull(LocalSession.ItemModel(kind), kind + ": no model in Resources/Items");
