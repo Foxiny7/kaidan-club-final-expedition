@@ -2,9 +2,10 @@ using System;
 
 namespace HakoOnna.Rules
 {
-    // Explorers' health (the user, 2026-12-09: “所有人的生命值都改成100HP”). Her execution still takes anyone at once;
-    // everything else that hurts (her claw, later the wandering spirits and the bad mushrooms) takes health, and at
-    // none they die where they stand: their things fall around the body as after an execution (LeaveThings with no
+    // Explorers' health (the user, 2026-12-09: “所有人的生命值都改成100HP”). Since 2026-12-10 her hold takes it too,
+    // evenly over the six seconds, and the execution at its end the rest (MatchRules.Hunt.cs, DrainHeld); everything
+    // else that hurts (her claw, later the wandering spirits and the bad mushrooms) takes health, and at none they
+    // die where they stand: their things fall around the body as after an execution (LeaveThings with no
     // container) and the body stays. Nothing heals by itself; bandages and the first-aid kit do (MatchRules.Healing.cs).
     public enum HurtOutcome { None, Hurt, Killed }
 
@@ -59,6 +60,11 @@ namespace HakoOnna.Rules
         // Out on the hunt, not holding anyone, not dazed, and the last swing long enough ago: a swing starts (its hit
         // comes a moment later, when the game has found whom it reached: Hurt with ClawDamage).
         public bool CanClaw => hakoOnna != null && Phase == HuntPhase.Hunting && !Staggered && now >= clawReadyAt;
+
+        // A swing has its recovery (the user, 2026-12-10: “爪击直加后摇 移速不要减半”): from the press until the claw is
+        // ready again (ClawCooldownSeconds: the game's windup, the hit, then the recovery) she can neither swing again
+        // nor pounce (Grab), and she walks and runs at her full speed all through it.
+        public bool ClawRecovering => hakoOnna != null && Phase == HuntPhase.Hunting && now < clawReadyAt;
 
         public bool BeginClaw()
         {

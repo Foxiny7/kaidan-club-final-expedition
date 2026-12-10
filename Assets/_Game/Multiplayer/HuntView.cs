@@ -261,9 +261,10 @@ namespace HakoOnna.Multiplayer
             float dt = Time.fixedDeltaTime;
             TakeHerInput();
             bool free = rules.Phase == HuntPhase.Hunting && !rules.Staggered && !session.MatchOver;
-            // A pounce ends at a hold, a talisman or the end of the match.
+            // A pounce ends at a hold, a talisman or the end of the match. None in a swing of her claw, its recovery
+            // included (MatchRules.ClawRecovering; she still moves at full speed).
             if (rules.Phase != HuntPhase.Hunting || rules.Staggered || session.MatchOver) pounceLeft = 0f;
-            if (free && pounceLeft <= 0f && pounceAsked) Pounce(yaw);
+            if (free && pounceLeft <= 0f && pounceAsked && !rules.ClawRecovering) Pounce(yaw);
             pounceAsked = false;
             bool jump = false;
             Vector3 wish;
@@ -386,7 +387,7 @@ namespace HakoOnna.Multiplayer
             if (!Server || !body || session.MatchOver) return;
             var rules = session.Rules;
             rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
-            if (rules.Phase != HuntPhase.Hunting || rules.Staggered || pounceLeft > 0f) return;
+            if (rules.Phase != HuntPhase.Hunting || rules.Staggered || rules.ClawRecovering || pounceLeft > 0f) return;
             Pounce(yaw);
         }
 
@@ -522,17 +523,17 @@ namespace HakoOnna.Multiplayer
             return true;
         }
 
-        // A talisman stuck on her (rework section 3): whoever she holds is free, she is thrown back and dazed.
-        // `rescue`: a teammate's talisman, which ends the hunt when it frees someone (the user, 2026-12-04; the rule
-        // is MatchRules.Repel): she is then walked back (Returning) once the daze is over.
+        // A talisman stuck on her, or the held one's charm (rework section 3): whoever she holds is free, she is thrown
+        // back and dazed. `talisman`: a talisman did it, by hand or by the held one's row of keys, which ends the hunt
+        // (the user, 2026-12-10; the rule is MatchRules.Repel): she is then walked back (Returning) once the daze is over.
         // False: she is not out.
-        internal bool Repel(bool rescue = false)
+        internal bool Repel(bool talisman = false)
         {
             if (!Server || !body) return false;
             var rules = session.Rules;
             rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
             if (rules.Phase != HuntPhase.Hunting && rules.Phase != HuntPhase.Holding && rules.Phase != HuntPhase.Returning) return false;
-            rules.Repel(rescue);
+            rules.Repel(talisman);
             repels++;
             knock = -body.transform.forward * (session.Config.knockbackDistance / KnockSeconds);
             knockLeft = KnockSeconds;

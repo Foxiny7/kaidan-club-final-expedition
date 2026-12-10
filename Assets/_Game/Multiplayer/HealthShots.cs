@@ -16,7 +16,9 @@ namespace HakoOnna.Multiplayer
     // The host waits for the client's pawn, then: her claw on the host down to 20 (the red edges), on the client
     // down to 60 (the line under the client's portrait); a bandage and the kit on the host; a bandage on the client
     // with the right button; a heal broken off by a wound; the client clawed to death (the body, the portrait); the
-    // host clawed to death (the black, then watching). Every check is logged "[HealthShots] OK|FAILED …"; the
+    // host held half the six seconds and freed (2026-12-10: the hold takes health, the freed keep the rest), then
+    // clawed to death (the black, then watching). Also 2026-12-10: no pounce in a swing's recovery, and whoever the
+    // claw hits runs faster for a second, on the server and on the clawed client's own screen. Every check is logged "[HealthShots] OK|FAILED …"; the
     // client saves its own screen whenever its health changes and as it dies, and quits when the host is gone.
     internal sealed class HealthShots : MonoBehaviour
     {
@@ -181,15 +183,25 @@ namespace HakoOnna.Multiplayer
             Check(rules.Health(mine) == 80, "one claw: 80 (" + rules.Health(mine) + ")");
             yield return Until(() => me.TestHealth == 80, 1f);
             Check(me.TestHealth == 80, "the owner's number follows (" + me.TestHealth + ")");
-            for (int i = 0; i < 3; i++) yield return Claw(me, null);
+            // A swing has its recovery (2026-12-10): a pounce right after the hit does nothing.
+            yield return Claw(me, null);
+            Check(rules.ClawRecovering, "in the recovery after the swing");
+            hunt.Grab();
+            yield return Wait(.1f);
+            Check(rules.Held < 0 && rules.Phase == HuntPhase.Hunting, "no pounce in the recovery (held " + rules.Held + ", " + rules.Phase + ")");
+            if (rules.Held >= 0) hunt.Repel();
+            for (int i = 0; i < 2; i++) yield return Claw(me, null);
             Check(rules.Health(mine) == 20, "four claws: 20 (" + rules.Health(mine) + ")");
             Check(rules.Phase == HuntPhase.Hunting, "no slowing, no stagger: she is still free on the hunt");
             yield return Wait(.9f);
             yield return Capture("020_host_low_20");
 
             yield return Claw(mate, null);
+            Check(mate.TestSpurred, "the clawed teammate runs faster for a moment");
             yield return Claw(mate, null);
             Check(rules.Health(theirs) == 60, "two claws on the client: 60 (" + rules.Health(theirs) + ")");
+            yield return Wait(1.2f);
+            Check(!mate.TestSpurred, "and only for a second");
             yield return Until(() => session.Mates.Any(m => m.Client == mate.MatchId && m.Health == 60), 2f);
             Check(session.Mates.Any(m => m.Client == mate.MatchId && m.Health == 60), "the teammate column knows 60");
             yield return Wait(.5f);
@@ -288,9 +300,38 @@ namespace HakoOnna.Multiplayer
             yield return Wait(.4f);
             yield return Capture("072_host_sees_body_column");
 
-            // The host clawed to death: the black, then watching.
+            // The hold takes the health the host had, evenly over the six seconds (2026-12-10); freed half way by the
+            // charm, the host keeps the rest.
+            var holdSpot = me.transform.position + side * 1.0f;
+            hunt.TestPlace(holdSpot, Yaw(holdSpot, me.transform.position));
+            yield return Until(() => rules.Phase == HuntPhase.Hunting && !rules.Staggered && !rules.ClawRecovering, 3f);
+            rules.FillEnergy();
+            Check(rules.Health(mine) == 100, "the host at full before the hold (" + rules.Health(mine) + ")");
+            hunt.Grab();
+            yield return Until(() => rules.Held == mine, 1.5f);
+            Check(rules.Held == mine, "she holds the host");
+            float heldAt = Time.realtimeSinceStartup;
+            yield return Wait(1.5f);
+            int quarter = rules.Health(mine);
+            Check(quarter >= 68 && quarter <= 82, "a quarter of the hold: about 75 (" + quarter + ")");
+            yield return Until(() => Time.realtimeSinceStartup - heldAt >= 3f, 2f);
+            int half = rules.Health(mine);
+            Check(half >= 43 && half <= 57, "half the hold: about 50 (" + half + ")");
+            yield return Until(() => Mathf.Abs(me.TestHealth - rules.Health(mine)) <= 3, 1f);
+            Check(Mathf.Abs(me.TestHealth - rules.Health(mine)) <= 3, "the owner's number follows the hold (" + me.TestHealth + ")");
+            yield return Capture("075_host_held_half");
+            Check(hunt.Repel(), "the charm frees the host");
+            yield return Wait(.2f);
+            int kept = rules.Health(mine);
+            Check(rules.Held < 0 && rules.FateOf(mine) == Fate.Alive && kept >= 40 && kept <= 57, "freed half way: alive with the rest (" + kept + ")");
+            Check(rules.Executions == 0, "no execution");
+            yield return Wait(2f);
+            Check(rules.Health(mine) == kept, "nothing more once free (" + rules.Health(mine) + ")");
+
+            // The host clawed to death, finishing what the hold left: the black, then watching.
             var myFeet = me.transform.position;
-            for (int i = 0; i < 6 && rules.FateOf(mine) == Fate.Alive; i++) yield return Claw(me, i == 4 ? "080_host_last_claw" : null);
+            for (int i = 0; i < 6 && rules.FateOf(mine) == Fate.Alive; i++)
+                yield return Claw(me, rules.Health(mine) <= rules.ClawDamage ? "080_host_last_claw" : null);
             Check(rules.FateOf(mine) == Fate.Taken && rules.DiedOfWounds(mine), "the host died of their wounds");
             hunt.TestPlace(aside, face);
             yield return Wait(.5f);
@@ -336,6 +377,12 @@ namespace HakoOnna.Multiplayer
                 if (now != last)
                 {
                     Debug.Log("[HealthShots] client health " + last + " → " + now);
+                    // A claw that left them alive: their own screen runs faster too (WoundedRpc, 2026-12-10).
+                    if (now < last && now > 0)
+                    {
+                        yield return Until(() => me.TestSpurred, .5f);
+                        Debug.Log("[HealthShots] " + (me.TestSpurred ? "OK" : "FAILED") + " client: clawed to " + now + ", runs faster on its own screen");
+                    }
                     last = now;
                     yield return Wait(.12f);
                     yield return Capture("c" + (++shot).ToString("00", CultureInfo.InvariantCulture) + "_hp" + now.ToString("000", CultureInfo.InvariantCulture));

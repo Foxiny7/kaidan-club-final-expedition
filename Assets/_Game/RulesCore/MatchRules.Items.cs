@@ -165,7 +165,7 @@ namespace HakoOnna.Rules
 
         // The one she holds pressed a key. -1: wrong or too late, and this grab has no second try (nothing is spent);
         // 0: right so far; 1: the row is done: the charm (or, without one, a talisman) is spent and the caller throws
-        // her back (Repel).
+        // her back (Repel, with SelfRescueSpentOfuda: a talisman spent so ends the hunt, the user, 2026-12-10).
         public int PressSelfRescue(int playerId, int key)
         {
             if (rescueFor < 0 || rescueFor != playerId || held != playerId) return -1;
@@ -178,8 +178,14 @@ namespace HakoOnna.Rules
             rescueFor = -1;
             var player = players[playerId];
             // The charm first: the talismans are the team's way of sealing her (rework 7.6).
-            return player.TryConsume(ItemKind.Omamori) || player.TryConsume(ItemKind.Ofuda) ? 1 : -1;
+            if (player.TryConsume(ItemKind.Omamori)) SelfRescueSpentOfuda = false;
+            else if (player.TryConsume(ItemKind.Ofuda)) SelfRescueSpentOfuda = true;
+            else return -1;
+            return 1;
         }
+
+        // What the last row of keys that freed someone spent: a talisman (true) or a charm (false).
+        public bool SelfRescueSpentOfuda { get; private set; }
 
         // ---------------------------------------------------------------- the tonic (7.6)
 

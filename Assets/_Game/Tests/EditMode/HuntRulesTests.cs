@@ -320,18 +320,19 @@ namespace HakoOnna.Tests
             Assert.AreEqual(0, rules.Executions);
         }
 
+        // The user, 2026-12-10: “改成主动使用符纸还是被动使用符纸都能结束她的猎杀” (before, it only dazed her).
         [Test]
-        public void ATalismanWhileSheHoldsNobodyOnlyDazesHer()
+        public void ATalismanWhileSheHoldsNobodyStillEndsTheHunt()
         {
             Out(100);
             Assert.AreEqual(-1, rules.Repel(true));
-            Assert.AreEqual(HuntPhase.Hunting, rules.Phase, "the hunt goes on");
-            Assert.IsTrue(rules.Staggered);
+            Assert.AreEqual(HuntPhase.Returning, rules.Phase, "the hunt is over");
+            Assert.IsTrue(rules.Staggered, "thrown back and dazed first");
             Assert.IsFalse(rules.Grab(Ghost, Explorer));
             Wait(1.5);
             Assert.IsFalse(rules.Staggered);
-            Assert.AreEqual(100 - 6, rules.Energy, 1e-6);
-            Assert.IsTrue(rules.Grab(Ghost, Explorer));
+            Assert.IsFalse(rules.Grab(Ghost, Explorer), "on her way back");
+            Assert.AreEqual(100, rules.Energy, 1e-6, "what she had left is kept");
         }
 
         [Test]

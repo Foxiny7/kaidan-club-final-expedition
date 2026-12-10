@@ -480,7 +480,8 @@ namespace HakoOnna.Multiplayer
             if (!rules.SpendOfudaOnHer(PlayerId)) return;
             PlayHands(HandsAct.Use, 1);   // hands: the push, before the bag loses it (1: onto her, no paper on wood)
             SyncBag();
-            // A teammate's talisman that frees someone ends her hunt (the user, 2026-12-04; MatchRules.Repel).
+            // A talisman stuck on her ends her hunt, whether or not she held anyone (the user, 2026-12-10; before,
+            // only one that freed someone, 2026-12-04; MatchRules.Repel).
             session.Hunt.Repel(true);
             // Rework 7.14, Daisuke: a teammate saved with a talisman inside the six seconds.
             if (freed >= 0 && freed != PlayerId && Seat == 0) CompletePersonal();
@@ -494,7 +495,8 @@ namespace HakoOnna.Multiplayer
             rules.AdvanceTo(Time.realtimeSinceStartupAsDouble);
             if (rules.PressSelfRescue(PlayerId, key) != 1) return;
             SyncBag();
-            session.Hunt.Repel();
+            // Freed with a talisman, the hunt is over too (the user, 2026-12-10); with the charm it goes on.
+            session.Hunt.Repel(rules.SelfRescueSpentOfuda);
             SayRpc(Said.Freed);
         }
 

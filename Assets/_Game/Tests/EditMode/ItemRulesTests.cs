@@ -154,7 +154,27 @@ namespace HakoOnna.Tests
             Assert.AreEqual(1, rules.PressSelfRescue(Other, keys[2]));
             Assert.IsFalse(other.Has(ItemKind.Omamori));
             Assert.IsTrue(other.Has(ItemKind.Ofuda), "the talisman is kept for the route");
-            Assert.AreEqual(Other, rules.Repel());
+            Assert.IsFalse(rules.SelfRescueSpentOfuda, "a charm");
+            Assert.AreEqual(Other, rules.Repel(rules.SelfRescueSpentOfuda));
+            Assert.AreEqual(HuntPhase.Hunting, rules.Phase, "freed by a charm, the hunt goes on");
+        }
+
+        // The user, 2026-12-10: “改成主动使用符纸还是被动使用符纸都能结束她的猎杀”.
+        [Test]
+        public void FreedByTheirOwnTalismanTheHuntIsOver()
+        {
+            Give(other, ItemKind.Ofuda);
+            BringHerOut();
+            Assert.IsTrue(rules.Grab(Ghost, Other));
+            var keys = rules.OfferSelfRescue(new Random(3));
+            Assert.AreEqual(0, rules.PressSelfRescue(Other, keys[0]));
+            Assert.AreEqual(0, rules.PressSelfRescue(Other, keys[1]));
+            Assert.AreEqual(1, rules.PressSelfRescue(Other, keys[2]));
+            Assert.IsFalse(other.Has(ItemKind.Ofuda), "the talisman is spent");
+            Assert.IsTrue(rules.SelfRescueSpentOfuda);
+            Assert.AreEqual(Other, rules.Repel(rules.SelfRescueSpentOfuda));
+            Assert.AreEqual(HuntPhase.Returning, rules.Phase, "the hunt is over");
+            Assert.AreEqual(Fate.Alive, rules.FateOf(Other));
         }
 
         [Test]

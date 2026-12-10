@@ -82,6 +82,7 @@ namespace HakoOnna.Rules
         private double? huntClock;          // the moment the energy and the hunt were last brought up to date
         private double phaseEndsAt, busyUntil, cooldownUntil;
         private int held = -1;
+        private int heldHealth;             // the held explorer's health as she caught them (DrainHeld)
 
         public HuntSettings Hunt
         {
@@ -141,19 +142,32 @@ namespace HakoOnna.Rules
         }
 
         // She has caught someone. The six seconds drain like the rest of the hunt (AdvanceHunt); the fixed price is
-        // nothing by default (HuntSettings.ExecuteCost).
+        // nothing by default (HuntSettings.ExecuteCost). Not in the middle of a swing of her claw (ClawRecovering).
         public bool Grab(int playerId, int explorerId)
         {
-            if (Phase != HuntPhase.Hunting || now < busyUntil || !players.TryGetValue(playerId, out var player) ||
+            if (Phase != HuntPhase.Hunting || now < busyUntil || ClawRecovering || !players.TryGetValue(playerId, out var player) ||
                 player != hakoOnna || !players.TryGetValue(explorerId, out var explorer) || explorer.Role != Role.Explorer)
                 return false;
             if (explorer.SearchContainerId.HasValue)
                 CloseSearch(explorer, containers[explorer.SearchContainerId.Value]);
             if (!FinalHunt) energy = Math.Max(0, energy - hunt.ExecuteCost);   // the final hunt costs nothing (MatchRules.FinalHunt.cs)
             held = explorerId;
+            heldHealth = explorer.Health;
             Phase = HuntPhase.Holding;
             phaseEndsAt = now + hunt.ExecuteSeconds;
             return true;
+        }
+
+        // The hold takes the health the explorer had when she caught them, evenly over the six seconds (the user,
+        // 2026-12-10: “处决改成每秒造成当前生命值的伤害，没处决成功可以爪击补刀这种玩法”; before, the hold took nothing and
+        // the execution took everyone at once). The execution still comes at the end of the hold, and the last point
+        // goes with it. Freed on the way (a talisman, the charm, the camera, her death), they keep what is left, and her
+        // claw can finish them. `at`: the moment the hold has run to.
+        private void DrainHeld(double at)
+        {
+            if (held < 0 || !players.TryGetValue(held, out var victim) || victim.Role != Role.Explorer) return;
+            double left = Math.Max(0, phaseEndsAt - at) / Math.Max(1e-6, hunt.ExecuteSeconds);
+            victim.Health = Math.Max(1, Math.Min(victim.Health, (int)Math.Ceiling(heldHealth * left - 1e-9)));
         }
 
         public bool IsHeld(int explorerId) => held >= 0 && held == explorerId;
@@ -164,17 +178,19 @@ namespace HakoOnna.Rules
             if (Phase == HuntPhase.Hunting && now >= busyUntil) busyUntil = now + hunt.WhiffSeconds;
         }
 
-        // A talisman stuck on her (rework section 3): whoever she holds is free, and she is thrown back and dazed.
-        // Returns the explorer freed (-1: she held nobody; the talisman still throws her back).
-        // `rescue`: it was a teammate's talisman (the user, 2026-12-04: “还会直接打断箱女这次猎杀”). If it freed
-        // someone the hunt is over: she goes back with the energy she has left (Returning). Not in the final hunt,
-        // where it only frees; and not for the charm the held one frees themselves with, which calls this without it.
-        public int Repel(bool rescue = false)
+        // A talisman stuck on her, or the held one's own charm (rework section 3): whoever she holds is free, and she is
+        // thrown back and dazed. Returns the explorer freed (-1: she held nobody).
+        // `talisman`: a talisman did it, stuck on her by an explorer or spent by the held one's own row of keys
+        // (PressSelfRescue). The hunt is over and she goes back with the energy she has left (Returning); not in the
+        // final hunt, where it only frees and dazes. The user, 2026-12-10: “改成主动使用符纸还是被动使用符纸都能结束她的
+        // 猎杀” (since 2026-12-04, “还会直接打断箱女这次猎杀”, only a teammate's talisman that freed someone did). Without
+        // it (the held one's charm) she is only thrown back and hunts on.
+        public int Repel(bool talisman = false)
         {
             if (Phase != HuntPhase.Hunting && Phase != HuntPhase.Holding && Phase != HuntPhase.Returning) return -1;
             int freed = held;
             held = -1;
-            if (Phase != HuntPhase.Returning) Phase = rescue && freed >= 0 && !FinalHunt ? HuntPhase.Returning : HuntPhase.Hunting;
+            if (Phase != HuntPhase.Returning) Phase = talisman && !FinalHunt ? HuntPhase.Returning : HuntPhase.Hunting;
             busyUntil = now + hunt.StunSeconds;
             return freed;
         }
@@ -265,6 +281,7 @@ namespace HakoOnna.Rules
                         // like the rest of the hunt, and at nothing the execution still runs to its end.
                         double until = Math.Min(now, phaseEndsAt);
                         if (!FinalHunt && until > from) energy = Math.Max(0, energy - hunt.DrainPerSecond * (until - from));
+                        DrainHeld(until);
                         if (now < phaseEndsAt) { from = now; break; }
                         from = Math.Max(from, phaseEndsAt);
                         Execute();

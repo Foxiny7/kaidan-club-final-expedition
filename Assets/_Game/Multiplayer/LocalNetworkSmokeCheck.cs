@@ -1378,7 +1378,8 @@ namespace HakoOnna.Multiplayer
 
         private System.Collections.IEnumerator RejoinRun()
         {
-            yield return RjUntil(() => RjSession && RjSession.Ready, 90f, "the house to load");
+            // -Full loads ten games at once on one PC: give the house longer.
+            yield return RjUntil(() => RjSession && RjSession.Ready, rejoinRole.StartsWith("full-") ? 300f : 90f, "the house to load");
             if (!RjSession || !RjSession.Ready) RjCheck(rejoinRole + ".start", false, "the house never loaded");
             else
                 switch (rejoinRole)
@@ -1407,6 +1408,10 @@ namespace HakoOnna.Multiplayer
                     case "dead-a": yield return DeadLiving(); break;
                     case "dead-b": yield return DeadVictim(); break;
                     case "dead-g": yield return DeadGhost(); break;
+                    case "full-server": yield return FullServer(); break;
+                    case "full-a": yield return FullOwner(); break;
+                    case "full-p": yield return FullSeat(); break;
+                    case "full-x": yield return FullNinth(); break;
                     default: RjCheck("role", false, "unknown -hakoRejoinSmoke " + rejoinRole); break;
                 }
             RejoinFinish();
@@ -1815,7 +1820,8 @@ namespace HakoOnna.Multiplayer
         // ---- shared steps
 
         // Into the room (or open it, as the host), sit, be ready (the owner starts once everyone is), skip the intro.
-        private System.Collections.IEnumerator RjEnterMatch(string name, int seat, bool owner)
+        // `startWhen`: the owner also waits for this before starting (-Full: the ninth install answered first).
+        private System.Collections.IEnumerator RjEnterMatch(string name, int seat, bool owner, System.Func<bool> startWhen = null)
         {
             var session = RjSession;
             if (rejoinRole == "host" || rejoinRole == "again-host")
@@ -1837,11 +1843,12 @@ namespace HakoOnna.Multiplayer
             else
             {
                 int players = int.TryParse(LocalSession.Argument("-hakoRejoinPlayers"), out int count) ? count : 3;
-                float until = Time.realtimeSinceStartup + 150f;
+                float until = Time.realtimeSinceStartup + (startWhen != null ? 360f : 150f);
                 while (session && session.Room != null && !session.Room.Started && Time.realtimeSinceStartup < until)
                 {
                     var room = session.Room;
-                    if (room.Members.Count >= players && room.Members.All(m => m.Seated && (m.Id == session.LocalId || m.Ready)))
+                    if (room.Members.Count >= players && room.Members.All(m => m.Seated && (m.Id == session.LocalId || m.Ready)) &&
+                        (startWhen == null || startWhen()))
                     {
                         session.Ask(HakoOnna.Rules.LobbyRules.Ask.Start);
                         yield return new WaitForSecondsRealtime(1f);
@@ -1849,7 +1856,8 @@ namespace HakoOnna.Multiplayer
                     else yield return null;
                 }
             }
-            yield return RjUntil(() => session && session.Room != null && session.Room.Started, 160f, "the match to start");
+            yield return RjUntil(() => session && session.Room != null && session.Room.Started,
+                rejoinRole.StartsWith("full-") ? 400f : 160f, "the match to start");
             bool started = session && session.Room != null && session.Room.Started;
             RjCheck("a.lobby", started, name + " in seat " + seat + " as player " + (session ? session.LocalId.ToString() : "?") +
                 ", match started " + started);
@@ -2092,6 +2100,148 @@ namespace HakoOnna.Multiplayer
             int now = again && again.Room?.Find(again.LocalId) is { } self ? self.Seat : -99;
             RjCheck("again." + who + "Seat", now == seat, "back in the room on seat " + now + " (had " + seat + ")" +
                 (rejoinNotice != null ? ", the menu said " + rejoinNotice : ""));
+        }
+
+
+        // ------------------------------------------------------------------ -Full (RunLocalNetwork.ps1 -Full)
+        // A full room (the user, 2026-12-08: “上限改成8人 但是观战的不能发亡语”): a dedicated room with the five
+        // explorers, her player and both watchers, eight connections, and a ninth install turned away.
+        //   full-server  the room: eight members, Full, the ninth kept out; once the match runs, the five explorers'
+        //                pawns, her pawn, both watchers spectators without pawns; then waits for everyone's checks
+        //   full-a       explorer A (seat 0, the owner): starts once all eight sit and the ninth has had its answer
+        //   full-p       one more seat (-hakoFullSeat 1–7): 1–4 explorers, 5 her player, 6–7 the watchers
+        //   full-x       the ninth: asks the room list how full the room is, then a plain join, refused (dialog.full)
+        private const string FullPrefix = "Fu", FullNinthName = "FuX";
+
+        private System.Collections.IEnumerator FullServer()
+        {
+            yield return RjUntil(() => RjSession && RjSession.InRoom && RjManager(RjSession).IsListening, 30f, "the room to open");
+            var session = RjSession;
+            if (!session || !session.InRoom) { RjCheck("full.serverRoom", false, "the dedicated room never opened"); yield break; }
+            RjSetFlag("server.up");
+            int capacity = HakoOnna.Rules.LobbyRules.Capacity;
+            yield return RjUntil(() => session.Room != null && session.Room.Members.Count >= capacity &&
+                session.Room.Members.All(m => m.Seated), 420f, "all eight seated");
+            var room = session.Room;
+            int members = room?.Members.Count ?? 0;
+            RjCheck("full.serverEight", capacity == 8 && members == 8 && room.Members.All(m => m.Seated) &&
+                room.CanJoin() == HakoOnna.Rules.LobbyRules.JoinCheck.Full,
+                members + " in the room (capacity " + capacity + "), seats " +
+                string.Join(",", room != null ? room.Members.Select(m => m.Seat.ToString()) : new string[0]) + ", CanJoin " + room?.CanJoin());
+            RjSetFlag("s.eight");
+            yield return RjUntil(() => RjFlag("x.done"), 180f, "the ninth's answer");
+            RjCheck("full.serverNinthOut", room.Members.Count == 8 && RjMember(session, FullNinthName) == null,
+                "after the ninth's join: " + room.Members.Count + " in the room, the ninth among them " + (RjMember(session, FullNinthName) != null));
+            yield return RjUntil(() => room.Started, 120f, "the match");
+            var explorers = room.Members.Where(m => m.IsExplorer).ToArray();
+            var watchers = room.Members.Where(m => m.IsWatcher).ToArray();
+            yield return RjUntil(() => explorers.All(m => session.PawnOf((long)m.Id)) && RjAnyHider() &&
+                watchers.All(m => session.Spectating(m.Id)), 90f, "every pawn and both watchers");
+            int pawns = FindObjectsByType<NetworkPlayer>(FindObjectsSortMode.None).Count(p => p.IsSpawned);
+            RjCheck("full.serverMatch", room.Started && explorers.Length == 5 && explorers.All(m => session.PawnOf((long)m.Id)) &&
+                pawns == 5 && RjAnyHider() && watchers.Length == 2 && watchers.All(m => session.Spectating(m.Id) && !session.PawnOf((long)m.Id)),
+                "match running: explorers " + explorers.Length + ", explorer pawns " + pawns + ", her pawn " + (bool)RjAnyHider() +
+                ", watchers " + watchers.Length + " spectating " + watchers.Count(m => session.Spectating(m.Id)) +
+                ", connections " + RjManager(session).ConnectedClientsIds.Count);
+            var names = Enumerable.Range(0, HakoOnna.Rules.LobbyRules.SeatCount).Select(seat => "p" + seat + ".done").ToArray();
+            yield return RjUntil(() => names.All(RjFlag), 240f, "everyone's checks");
+            RjCheck("full.serverAllDone", names.All(RjFlag), "every seat's checks written: " + names.Count(RjFlag) + "/" + names.Length +
+                ", connections still " + RjManager(session).ConnectedClientsIds.Count);
+            RjSetFlag("s.done");
+        }
+
+        private System.Collections.IEnumerator FullOwner()
+        {
+            yield return RjEnterMatch(FullPrefix + "0", 0, true, () => RjFlag("x.done"));
+            yield return FullPlayer(0);
+        }
+
+        private System.Collections.IEnumerator FullSeat()
+        {
+            int seat = int.TryParse(LocalSession.Argument("-hakoFullSeat"), out int given) ? given : -1;
+            if (seat < 1 || seat >= HakoOnna.Rules.LobbyRules.SeatCount)
+            {
+                RjCheck("full.seat", false, "-hakoFullSeat must be 1 to " + (HakoOnna.Rules.LobbyRules.SeatCount - 1));
+                yield break;
+            }
+            yield return RjEnterMatch(FullPrefix + seat, seat, false);
+            yield return FullPlayer(seat);
+        }
+
+        // Each seat once the match runs: an explorer has its own pawn, sees the five and walks; her player has her pawn
+        // in a box; a watcher watches without a pawn and may not write last words.
+        private System.Collections.IEnumerator FullPlayer(int seat)
+        {
+            var session = RjSession;
+            string id = "full.p" + seat;
+            if (!session || session.Room == null || !session.Room.Started) { RjSetFlag("p" + seat + ".done"); yield break; }
+            if (seat < HakoOnna.Rules.LobbyRules.ExplorerSeats)
+            {
+                yield return RjUntil(() => RjOwn(session) && FindObjectsByType<NetworkPlayer>(FindObjectsSortMode.None).Count(p => p.IsSpawned) >= 5,
+                    90f, "own explorer and the other four");
+                var own = RjOwn(session);
+                int seen = FindObjectsByType<NetworkPlayer>(FindObjectsSortMode.None).Count(p => p.IsSpawned);
+                float moved = 0f;
+                if (own) yield return RjWalk(own, 1f, metres => moved = metres);
+                RjCheck(id, own && seen == 5 && moved >= .3f, "explorer on seat " + seat + ": own pawn " + (bool)own + ", explorers seen " + seen +
+                    ", walked " + moved.ToString("0.00") + " m");
+            }
+            else if (seat == HakoOnna.Rules.LobbyRules.GhostSeat)
+            {
+                yield return RjUntil(() => RjHider(session) is { } h && h.Current >= 0, 90f, "her pawn");
+                var hider = RjHider(session);
+                RjCheck(id, hider && hider.IsOwner && hider.Current >= 0, "her player: pawn " + (bool)hider + (hider ? " in box " + hider.Current : ""));
+            }
+            else
+            {
+                yield return RjUntil(() => SpectatorView.Current && SpectatorView.Current.Target, 120f, "the watcher's view");
+                var view = SpectatorView.Current;
+                RjCheck(id, view && view.Target && !view.Dead && session.Watcher && !RjOwn(session) && !RjHider(session) && !session.MayWriteLastWords,
+                    "watcher on seat " + seat + ": watching " + (bool)view + ", one of the dead " + (view && view.Dead) + ", on a watch seat " +
+                    session.Watcher + ", own pawn " + (bool)RjOwn(session) + ", may write last words " + session.MayWriteLastWords);
+            }
+            RjSetFlag("p" + seat + ".done");
+            yield return RjUntil(() => RjFlag("s.done"), 300f, "the server's last checks");
+        }
+
+        // The ninth install: the room list's answer for the full room, then a plain join, refused.
+        private System.Collections.IEnumerator FullNinth()
+        {
+            yield return RjUntil(() => RjFlag("s.eight"), 420f, "the room to be full");
+            if (!RjFlag("s.eight")) { RjCheck("full.xRefused", false, "the room never filled"); RjSetFlag("x.done"); yield break; }
+            HakoOnna.Rules.RoomStatus.Info status = default;
+            bool heard = false;
+            using (var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Dgram,
+                       System.Net.Sockets.ProtocolType.Udp))
+            {
+                socket.ReceiveTimeout = 2000;
+                var room = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, LocalSession.Port + HakoOnna.Rules.RoomStatus.StatusOffset);
+                var buffer = new byte[HakoOnna.Rules.RoomStatus.PacketSize * 2];
+                for (int tries = 0; tries < 3 && !heard; tries++)
+                {
+                    try
+                    {
+                        socket.SendTo(HakoOnna.Rules.RoomStatus.Request(HakoOnna.Rules.RoomStatus.Kind.Query, 4821), room);
+                        int length = socket.Receive(buffer);
+                        heard = HakoOnna.Rules.RoomStatus.TryReadReply(buffer, length, out _, out status);
+                    }
+                    catch (System.Net.Sockets.SocketException) { }
+                }
+            }
+            RjCheck("full.xListed", heard && status.Players == 8 && status.Full,
+                heard ? "the room list hears " + status.Players + " players, full " + status.Full : "no answer from the room's status port");
+            var session = RjSession;
+            bool connected = false;
+            session.JoinRoom("127.0.0.1", LocalSession.Port, FullNinthName);
+            yield return RjUntil(() =>
+            {
+                var now = RjSession;
+                connected |= now && now.Connected;
+                return rejoinNotice != null && now && now.Ready && !now.InRoom;
+            }, 60f, "the answer to the join");
+            RjCheck("full.xRefused", !connected && rejoinNotice == "dialog.full",
+                "the ninth's join: " + (rejoinNotice ?? "no answer") + (connected ? ", but it CONNECTED" : ""));
+            RjSetFlag("x.done");
         }
 
 

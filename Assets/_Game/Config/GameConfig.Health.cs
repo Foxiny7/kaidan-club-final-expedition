@@ -20,5 +20,9 @@ namespace HakoOnna
         [Min(.1f)] public float clawRange = 1.5f;          // 【建议】 from her chest
         [Range(5f, 180f)] public float clawDegrees = 60f;  // 【建议】 the whole cone, ±30°
         [Min(0f)] public float clawWindupSeconds = .25f;   // 【建议】 from the press to the hit
+        // The recovery is the rest of the cooldown: no swing and no pounce, full speed (the user, 2026-12-10).
+        // Whoever the claw hits runs faster for a moment (the user, 2026-12-10: “被挠中的人在1秒内获得50％的移速”).
+        [Min(1f)] public float clawSpurFactor = 1.5f;      // the user
+        [Min(0f)] public float clawSpurSeconds = 1f;       // the user
     }
 }

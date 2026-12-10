@@ -130,6 +130,83 @@ namespace HakoOnna.Tests
             Assert.AreEqual(HuntPhase.Hunting, rules.Phase);
         }
 
+        // The user, 2026-12-10: “爪击直加后摇 移速不要减半”.
+        [Test]
+        public void AfterASwingSheCannotPounceUntilTheClawIsReadyAgain()
+        {
+            Out();
+            Assert.IsFalse(rules.ClawRecovering);
+            Assert.IsTrue(rules.BeginClaw());
+            Assert.IsTrue(rules.ClawRecovering);
+            Assert.IsFalse(rules.Grab(Ghost, Explorer), "in the swing");
+            Wait(rules.ClawCooldownSeconds * .9);
+            Assert.IsTrue(rules.ClawRecovering);
+            Assert.IsFalse(rules.Grab(Ghost, Explorer), "in the recovery");
+            Assert.AreEqual(1, rules.HuntSpeedFactor, 1e-9, "her speed is untouched");
+            Wait(rules.ClawCooldownSeconds * .1);
+            Assert.IsFalse(rules.ClawRecovering);
+            Assert.IsTrue(rules.Grab(Ghost, Explorer));
+        }
+
+        // The user, 2026-12-10: “处决改成每秒造成当前生命值的伤害，没处决成功可以爪击补刀这种玩法”.
+        [Test]
+        public void TheHoldTakesTheirHealthEvenlyAndTheExecutionTheLast()
+        {
+            Out();
+            Assert.IsTrue(rules.Grab(Ghost, Explorer));
+            Wait(rules.Hunt.ExecuteSeconds / 2);
+            Assert.AreEqual(50, rules.Health(Explorer));
+            Wait(rules.Hunt.ExecuteSeconds / 2 - .01);
+            Assert.AreEqual(1, rules.Health(Explorer), "the last point goes with the execution");
+            Assert.AreEqual(Fate.Alive, rules.FateOf(Explorer));
+            Wait(.02);
+            Assert.AreEqual(Fate.Taken, rules.FateOf(Explorer));
+            Assert.AreEqual(0, rules.Health(Explorer));
+            Assert.AreEqual(1, rules.Executions);
+            Assert.IsFalse(rules.DiedOfWounds(Explorer), "an execution");
+        }
+
+        [Test]
+        public void AWoundedOneLosesLessASecondButDiesNoSooner()
+        {
+            rules.Hurt(Explorer, 40);
+            Out();
+            Assert.IsTrue(rules.Grab(Ghost, Explorer));
+            Wait(rules.Hunt.ExecuteSeconds / 2);
+            Assert.AreEqual(30, rules.Health(Explorer));
+            Wait(rules.Hunt.ExecuteSeconds / 2 - .01);
+            Assert.AreEqual(Fate.Alive, rules.FateOf(Explorer));
+            Wait(.02);
+            Assert.AreEqual(Fate.Taken, rules.FateOf(Explorer));
+        }
+
+        [Test]
+        public void FreedOnTheWayTheyKeepWhatIsLeftAndHerClawCanFinishThem()
+        {
+            Out();
+            Assert.IsTrue(rules.Grab(Ghost, Explorer));
+            Wait(rules.Hunt.ExecuteSeconds / 2);
+            Assert.AreEqual(Explorer, rules.Repel());   // the charm: she is thrown back and hunts on
+            Assert.AreEqual(50, rules.Health(Explorer));
+            Wait(rules.Hunt.ExecuteSeconds);
+            Assert.AreEqual(50, rules.Health(Explorer), "nothing more once free");
+            Assert.AreEqual(HurtOutcome.Hurt, rules.Hurt(Explorer, rules.ClawDamage));
+            Assert.AreEqual(HurtOutcome.Hurt, rules.Hurt(Explorer, rules.ClawDamage));
+            Assert.AreEqual(HurtOutcome.Killed, rules.Hurt(Explorer, rules.ClawDamage));
+            Assert.IsTrue(rules.DiedOfWounds(Explorer));
+        }
+
+        [Test]
+        public void ATeammatesTalismanLeavesThemWhatTheHoldHadNotTaken()
+        {
+            Out();
+            Assert.IsTrue(rules.Grab(Ghost, Mate));
+            Wait(1.5);
+            Assert.AreEqual(Mate, rules.Repel(true));
+            Assert.AreEqual(HuntPhase.Returning, rules.Phase);
+            Assert.AreEqual(75, rules.Health(Mate));
+        }
+
         [Test]
         public void ABandageGivesFortyAndTheKitEverything()
         {

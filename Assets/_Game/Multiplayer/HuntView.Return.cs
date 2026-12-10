@@ -7,7 +7,8 @@ namespace HakoOnna.Multiplayer
 {
     // Her way back into a container at the end of a hunt (the user, 2026-12-04: “处决时能量耗尽完成处决再回最近的容器，
     // 自动跑到步行距离最近的目标容器然后才缩到箱子里，玩家可以看到”). The rules say when (MatchRules.Hunt.cs,
-    // HuntPhase.Returning: her energy ran out, a teammate's talisman freed the one she held, or she chose to go).
+    // HuntPhase.Returning: her energy ran out, a talisman ended the hunt (since 2026-12-10 any talisman, also one the
+    // held spent to break free), or she chose to go).
     //
     // Server: from then on the body is the server's, not her player's. It runs at hunt speed along the house's walking
     // routes (HouseNav, the explorers' maps use the same mesh) to the free container that is nearest on foot, opens

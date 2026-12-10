@@ -66,14 +66,14 @@ namespace HakoOnna.Multiplayer
         private void FixedUpdate()
         {
             if (!IsSpawned || !IsOwner || !hunting || !session || !session.Hunt) return;
-            bool jump = huntJumpQueued, pounce = huntPounceQueued;
+            bool jump = huntJumpQueued, pounce = huntPounceQueued, claw = huntClawQueued;
             huntJumpQueued = huntPounceQueued = false;
             if (jump) huntJumps++;
             if (pounce) huntPounces++;
-            if (huntClawQueued) huntClaws++;
+            if (claw) huntClaws++;
             huntClawQueued = false;
             HuntInputRpc(++huntCount, huntMove, yaw, huntJumps, huntPounces, huntClaws);
-            session.Hunt.PredictHer(huntCount, huntMove, yaw, jump, pounce);
+            session.Hunt.PredictHer(huntCount, huntMove, yaw, jump, pounce, claw);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

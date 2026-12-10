@@ -555,7 +555,7 @@ hider.rowUpper	二楼	Upstairs	新（2026-12-05）：底部栏房间第二行的
 hider.rowKura	土仓	Storehouse	新（2026-12-05）：底部栏房间第三行的行首（主屋外的土蔵）
 hider.peekNobody	没有可感知的探索者	No explorer to sense	改（2026-12-05）：蓄力完成时宅子里已经没有活着的探索者
 hider.peekMarked	已感知：{0}（{1} 秒）	Sensed: {0} ({1} s)	新（2026-12-05）：窥视蓄力完成后左上角的说明；{0} = 被高亮的探索者（角色名与玩家名），{1} = 剩余秒数
-hider.huntReturning	正在返回容器	Returning to a container	郁子自己的屏幕：猎杀结束（自己按 E，或被队友的符纸打断）后由服务器带她跑回容器，这段时间不能操作，只能转视角
+hider.huntReturning	正在返回容器	Returning to a container	郁子自己的屏幕：猎杀结束（自己按 E，或被符纸打断，2026-12-10 起任何符纸都会）后由服务器带她跑回容器，这段时间不能操作，只能转视角
 hider.huntSpent	能量已耗尽，正在返回容器	Energy exhausted. Returning to a container	郁子自己的屏幕：能量用完后自动跑回步行距离最近的容器，这段时间不能操作，只能转视角
 hud.taskVoid	已作废	No longer possible	这条路线需要的东西已经没有了（返工 2.1、2.2、2.6）
 hud.tasksTitle	任务	Tasks	任务框的标题（返工 7.11 任务框，2026-12-03）
@@ -589,8 +589,8 @@ hud.aboutGardenKey	打开一扇通往庭院的上锁玻璃门。	Opens one locke
 hud.useDoorKey	E  |  对准上锁的门按住 {0} 秒（背包中亦可）	E  |  Hold {0}s on the locked door (from the bag too)	房间钥匙和室外钥匙共用；{0} = 秒
 hud.aboutGateKey	打开大门，探索者可由此离开。	Unlocks the gate, the way out.
 hud.useGateKey	E  |  对准大门按住 {0} 秒（背包中亦可）	E  |  Hold {0}s on the gate (from the bag too)	{0} = 秒
-hud.aboutOfuda	贴在郁子藏身的容器上，封印她 {0} 秒，期间再贴一张即彻底封印；贴错容器则烧毁。贴在现身的郁子身上可将她击退；她抓住队友时贴上，可救下队友并结束猎杀（最终猎杀除外）。	On Ikuko's container it seals her for {0}s, and a second one within that time seals her for good; on a wrong container it burns. On Ikuko while she is out it throws her back; while she holds a teammate it frees them and ends the hunt (not the Final Hunt).	{0} = 一张符镇住她的秒数；队友的符纸救人后猎杀结束、她跑回容器（用户 2026-12-04）
-hud.aboutOmamori	被郁子抓住时，按提示按键挣脱：猎杀中 {0} 秒内依次按下，开箱时 {1} 秒内按下一次。消耗一个御守，没有时消耗一张符纸。	When Ikuko seizes you, press the keys shown to break free: in order within {0}s in a hunt, one key within {1}s at her container. Uses an omamori, or a talisman if you have none.	{0} = 猎杀中自救的秒数，{1} = 开到她的容器时那一个键的秒数（用户 2026-12-04）
+hud.aboutOfuda	贴在郁子藏身的容器上，封印她 {0} 秒，期间再贴一张即彻底封印；贴错容器则烧毁。贴在现身的郁子身上，可将她击退并结束猎杀，她抓住的队友随之获救（最终猎杀中只击退并救人）。	On Ikuko's container it seals her for {0}s, and a second one within that time seals her for good; on a wrong container it burns. On Ikuko while she is out it throws her back and ends the hunt, freeing anyone she holds (in the Final Hunt it only throws her back and frees them).	{0} = 一张符镇住她的秒数；用户 2026-12-10：主动或被动使用符纸都结束猎杀（之前只有救下队友时才结束，2026-12-04）
+hud.aboutOmamori	被郁子抓住时，按提示按键挣脱：猎杀中 {0} 秒内依次按下，开箱时 {1} 秒内按下一次。消耗一个御守，没有时消耗一张符纸。猎杀中以符纸挣脱时，同时结束猎杀（最终猎杀除外）。	When Ikuko seizes you, press the keys shown to break free: in order within {0}s in a hunt, one key within {1}s at her container. Uses an omamori, or a talisman if you have none. Breaking free with a talisman during a hunt also ends the hunt (not the Final Hunt).	{0} = 猎杀中自救的秒数，{1} = 开到她的容器时那一个键的秒数（用户 2026-12-04）；用户 2026-12-10：以符纸挣脱也结束猎杀
 hud.useCarried	背包中即生效	Works from the bag	御守、寒暖计的使用方法一行
 hud.aboutTonic	体力恢复至满，{0} 秒内奔跑不耗体力。	Restores stamina to full; running costs none for {0}s.	{0} = 药效秒数
 hud.aboutDipNeedle	显示郁子在楼上、同层或楼下。使用时会发出声响。冷却 {0}。	Shows whether Ikuko is above, on this floor or below. Makes a sound. Cooldown {0}.	{0} = 时长；按键一行沿用 hud.useIntel

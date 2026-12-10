@@ -81,7 +81,7 @@ namespace HakoOnna.Multiplayer
         private readonly HerStep[] herSteps = new HerStep[HerSteps];
         private int herStepCount, herStepNext;
         private CharacterController herStandIn;
-        private float standVertical, standPounce, standStun, standYaw;
+        private float standVertical, standPounce, standStun, standClaw, standYaw;
         private Vector3 standPounceDirection, standPrevious, herCorrection;
         private bool standFrozen = true;
 
@@ -99,9 +99,9 @@ namespace HakoOnna.Multiplayer
 
         private float PredictedYaw => standYaw;
 
-        // Her pawn's FixedUpdate, right after the same input went to the server under `count`. `jump`, `pounce`:
-        // asked for in this step.
-        internal void PredictHer(ushort count, Vector2 direction, float facing, bool jump, bool pounce)
+        // Her pawn's FixedUpdate, right after the same input went to the server under `count`. `jump`, `pounce`, `claw`:
+        // asked for in this step (the claw only for its recovery, in which she cannot pounce: MatchRules.ClawRecovering).
+        internal void PredictHer(ushort count, Vector2 direction, float facing, bool jump, bool pounce, bool claw = false)
         {
             if (!manager || manager.IsServer || !hasState || state.Phase != HuntPhase.Hunting || session.MatchOver)
             {
@@ -115,7 +115,7 @@ namespace HakoOnna.Multiplayer
                 PlaceHer(state.Position);
                 standPrevious = state.Position;
                 standVertical = state.Vertical;
-                standPounce = standStun = 0f;
+                standPounce = standStun = standClaw = 0f;
                 herCorrection = Vector3.zero;
                 herStepCount = 0;
                 standFrozen = false;
@@ -123,11 +123,13 @@ namespace HakoOnna.Multiplayer
             float dt = Time.fixedDeltaTime;
             standPrevious = herStandIn.transform.position;
             bool free = standStun <= 0f;
-            if (free && standPounce <= 0f && pounce)
+            if (free && standPounce <= 0f && pounce && standClaw <= 0f)
             {
                 standPounce = session.Config.pounceSeconds;
                 standPounceDirection = Quaternion.Euler(0f, facing, 0f) * Vector3.forward;
             }
+            // As on the server (HuntView.Step): the pounce is looked at first, and a swing never starts in one.
+            if (free && standPounce <= 0f && claw && standClaw <= 0f) standClaw = session.Config.clawCooldownSeconds;
             bool jumping = false;
             Vector3 wish;
             if (standPounce > 0f)
@@ -152,6 +154,7 @@ namespace HakoOnna.Multiplayer
                 if (standPounce <= 0f) standStun = (float)settings.WhiffSeconds;
             }
             else if (standStun > 0f) standStun -= dt;
+            if (standClaw > 0f) standClaw -= dt;
             herSteps[herStepNext] = new HerStep { Count = count, Position = herStandIn.transform.position };
             herStepNext = (herStepNext + 1) % HerSteps;
             herStepCount = Mathf.Min(herStepCount + 1, HerSteps);

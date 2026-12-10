@@ -30,8 +30,9 @@ namespace HakoOnna.Multiplayer
         }
 
         // Server: something hurt this explorer (her claw; later the spirits, the bad mushrooms). `from`: where it came
-        // from, for which way the body falls.
-        internal HurtOutcome Wound(int amount, Vector3 from)
+        // from, for which way the body falls. `claw`: her claw; one who lives through it runs faster for a moment
+        // (GameConfig.clawSpurFactor, clawSpurSeconds; the user, 2026-12-10).
+        internal HurtOutcome Wound(int amount, Vector3 from, bool claw = false)
         {
             var rules = session.Rules;
             if (rules == null || !IsSpawned || explorer == null) return HurtOutcome.None;
@@ -45,7 +46,8 @@ namespace HakoOnna.Multiplayer
             if (outcome == HurtOutcome.Hurt)
             {
                 health.Value = (byte)rules.Health(PlayerId);
-                WoundedRpc();
+                if (claw) spurredUntil = Time.fixedTime + config.clawSpurSeconds;
+                WoundedRpc(claw);
                 return outcome;
             }
             DiedOfWounds(away);
@@ -87,8 +89,13 @@ namespace HakoOnna.Multiplayer
             HideTaken();
         }
 
+        // The owner: the flash, and after her claw the same burst of speed on its own screen as on the server.
         [Rpc(SendTo.Owner)]
-        private void WoundedRpc() => woundedAt = Time.unscaledTime;
+        private void WoundedRpc(bool claw)
+        {
+            woundedAt = Time.unscaledTime;
+            if (claw && !IsServer) spurredUntil = Time.fixedTime + config.clawSpurSeconds;
+        }
 
         // ---------------------------------------------------------------- the owner's screen
 
@@ -203,6 +210,7 @@ namespace HakoOnna.Multiplayer
         // the button stayed down (UseItems).
         private bool testPressed;
         internal int TestHealth => health.Value;
+        internal bool TestSpurred => SpurSpeed > 1f;
         internal bool TestHealing => use == Use.Heal || use == Use.HealMate;
         internal bool TestServerHealing => serverUse == Use.Heal || serverUse == Use.HealMate;
         internal bool TestBeginHeal(NetworkPlayer mate)

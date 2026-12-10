@@ -3,6 +3,11 @@
 // 每一条两行：zh<Tab>中文，en<Tab>英文，按同样的顺序。只写玩家能感觉到的改动（规则、道具、界面、修复），不写内部的。
 // 文风照界面文字：正式、准确，不口语，不用间隔号。用户 2026-12-04：由 Claude 起草后直接发布。
 
+[next]
+// 生命值、爪击、绷带和急救箱（2026-12-09 起做的）还没有写进公告，发版时一并补上，连同 2026-12-10 的爪击后摇、被挠加速和处决扣血。
+zh	改动：符纸在猎杀中对郁子使用时，无论是贴在她身上还是被抓住时用来挣脱，也无论她是否抓着人，都会结束她当前的猎杀（最终猎杀除外）。我们认为符纸数量有限，每用掉一张都应换来足够的喘息时间，因此统一了它在猎杀中的效果。
+en	Changed: a talisman used against Ikuko during a hunt now always ends her current hunt, whether it is pressed on her or spent to break free from her grip, and whether or not she is holding someone (not the Final Hunt). Talismans are few, so we think every one spent should buy the team real breathing room.
+
 [0.1.0-261208.2341	2026-12-08]
 zh	改动：房间人数上限提高到 8 人，观战席不再占用玩家名额。
 en	Changed: rooms now hold 8 people, so the two watch seats no longer take a player's place.

@@ -13,6 +13,9 @@ namespace HakoOnna.Multiplayer
     //         key pressed: the container slams shut and the explorer goes on (q22, q23).
     //   q1..  she comes out and catches the explorer: the three keys and their 3 s (q10), after the first right key
     //         (q11), after the third: free (q12).
+    //   q4..  (2026-12-10) a talisman pushed on her while she holds nobody ends the hunt and she walks back; then a
+    //         new hunt, the explorer caught with only a talisman, the three keys: free and the hunt over (q40). Logged
+    //         "[HuntShots] qte OK|FAILED".
     //   q3..  her container is opened once more and no key is pressed: the wait from beside (q30), then the grab as
     //         it always was (q31, q32). The explorer is gone after this, so it comes last.
     // The pictures are numbered by what they show, not by the order they are taken in (q2, q1, q3).
@@ -131,13 +134,52 @@ namespace HakoOnna.Multiplayer
             LogStep("in her hands, the three keys", !pawn.Taken && rules.Held < 0 && rules.Phase == HuntPhase.Hunting &&
                 pawn.TestCarried(ItemKind.Omamori) == 0, pawn, rules);
 
+            // ---- q4 (the user, 2026-12-10: “改成主动使用符纸还是被动使用符纸都能结束她的猎杀”) ----
+            // A talisman pushed on her while she holds nobody: the hunt is over and she walks back.
+            yield return Until(() => !rules.Staggered, 3f);
+            yield return Chase(hunt, pawn, 2.4f, null);   // she walks on a moment after: about a metre off
+            if (!pawn.TestGive(ItemKind.Ofuda) || !pawn.TestTakeInHand(ItemKind.Ofuda)) Debug.LogError("[HuntShots] qte FAILED: no talisman in hand");
+            yield return Wait(.2f);
+            pawn.TestOfudaOnHer((hunt.Position + Vector3.up * 1.1f - pawn.Head).normalized);
+            yield return Wait(.3f);
+            LogStep("a talisman pushed on her, nobody held: the hunt is over", !pawn.Taken && rules.Phase == HuntPhase.Returning &&
+                pawn.TestCarried(ItemKind.Ofuda) == 0, pawn, rules);
+            yield return Until(() => rules.Phase == HuntPhase.Hidden, 15f);
+            LogStep("she walked back after the talisman", rules.Phase == HuntPhase.Hidden, pawn, rules);
+
+            // Freed by their own row of keys with a talisman (no charm): the hunt is over too.
+            pawn.TestStandAt(stand, toBox);
+            pawn.TestLook(4f, toBox);
+            if (!pawn.TestGive(ItemKind.Ofuda)) Debug.LogError("[HuntShots] qte FAILED: no room for the talisman");
+            yield return Wait(.6f);
+            rules.GainEnergy(1000);
+            Debug.Log("[HuntShots] qte: hunt started again: " + hunt.StartHunt(-1));
+            yield return Until(() => rules.Phase == HuntPhase.Hunting, 4f);
+            yield return Chase(hunt, pawn, 1.05f, null);
+            hunt.Grab();
+            yield return Until(() => pawn.TestRescueShown, 2f);
+            for (int i = 0; i < 3 && pawn.TestRescueShown; i++)
+            {
+                pawn.TestPressRescue();
+                yield return null;
+                yield return null;
+            }
+            yield return Wait(.3f);
+            yield return Capture("q40_talisman_freed_victim_view");
+            LogStep("in her hands, the keys with a talisman: free and the hunt is over", !pawn.Taken && rules.Held < 0 &&
+                rules.Phase == HuntPhase.Returning && pawn.TestCarried(ItemKind.Ofuda) == 0, pawn, rules);
+
             // ---- q3: back in her container; it is opened again and no key is pressed ----
             yield return Until(() => !rules.Staggered, 3f);
-            hunt.TestPlace(marker.position + front * .5f, toBox);
-            yield return Wait(.15f);
-            bool back = hunt.Return();
+            bool back = rules.Phase == HuntPhase.Returning;
+            if (rules.Phase == HuntPhase.Hunting)
+            {
+                hunt.TestPlace(marker.position + front * .5f, toBox);
+                yield return Wait(.15f);
+                back = hunt.Return();
+            }
             // She walks back and climbs in now (2026-12-04): wait until she is hidden, in whichever container.
-            yield return Until(() => rules.Phase == HuntPhase.Hidden, 8f);
+            yield return Until(() => rules.Phase == HuntPhase.Hidden, 15f);
             int hers = rules.HakoOnnaContainer ?? -1;
             Debug.Log("[HuntShots] qte: back in: " + back + ", container " + hers + " (wanted " + box + ")");
             if (hers < 0 || session.Containers[hers].IsLocked)

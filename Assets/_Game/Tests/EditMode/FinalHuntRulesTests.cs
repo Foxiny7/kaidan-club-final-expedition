@@ -149,7 +149,7 @@ namespace HakoOnna.Tests
             Feed();
             Wait(rules.Hunt.EmergeSeconds);
             Assert.IsTrue(rules.Grab(Ghost, Other));
-            // A teammate's talisman ends an ordinary hunt (2026-12-04); this one it only frees from.
+            // A talisman ends an ordinary hunt (2026-12-04; any talisman since 2026-12-10); this one it only frees from.
             Assert.AreEqual(Other, rules.Repel(true));
             Assert.AreEqual(HuntPhase.Hunting, rules.Phase);
             Assert.AreEqual(Fate.Alive, rules.FateOf(Other));

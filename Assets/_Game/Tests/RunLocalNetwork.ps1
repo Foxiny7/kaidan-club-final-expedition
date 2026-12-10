@@ -39,12 +39,19 @@ param(
     # character at a time, Enter. Pictures of the box (typed-b-box.png), of B's screen after sending, with no line on it (typed-b-sent.png) and of the
     # line on A's screen (typed-a-words.png) go to the run's folder. It takes the mouse and the keyboard for about ten
     # seconds, and types nothing once B's window is no longer in front.
-    [switch]$Typed
+    [switch]$Typed,
+    # A full room (2026-12-08: 8 people, the two watch seats no longer take a player's place): a dedicated room with
+    # five explorers, her player and both watchers, eight connections; a ninth install sees the room full in the room
+    # list and is refused on joining; the match starts with all eight, every explorer walks, the watchers watch and may
+    # not write last words. Ten games at once: needs memory (about 10 GB free). -Mode server only.
+    [switch]$Full
 )
 $ErrorActionPreference = 'Stop'
 if ($Dead -and ($Again -or $Rejoin -or $Containers -or $Ground -or $Hider -or $Look -or $Spectate -or $Map)) { throw '-Dead runs on its own.' }
 if ($Dead -and $Mode -ne 'server') { throw '-Dead needs -Mode server.' }
 if ($Typed -and !$Dead) { throw '-Typed goes with -Dead.' }
+if ($Full -and ($Dead -or $Again -or $Rejoin -or $Containers -or $Ground -or $Hider -or $Look -or $Spectate -or $Map)) { throw '-Full runs on its own.' }
+if ($Full -and $Mode -ne 'server') { throw '-Full needs -Mode server.' }
 if ($Again -and ($Rejoin -or $Containers -or $Ground -or $Hider -or $Look -or $Spectate -or $Map)) { throw '-Again runs on its own.' }
 if ($Rejoin -and ($Containers -or $Ground -or $Hider -or $Look -or $Spectate -or $Map)) { throw '-Rejoin runs on its own.' }
 if ($RejoinFreeze -and !$Rejoin) { throw '-RejoinFreeze goes with -Rejoin.' }
@@ -304,6 +311,68 @@ try {
         if ($failures.Count -ne 0) { throw ("Dead check failed: " + (($failures | Select-Object -Unique) -join '; ') + ". Logs: $runDirectory") }
         "PASS server dead: B taken at her box, its last words on A's screen only (not its own, not hers), held back and cut as they should be; B and she heard each other and A neither; crouching halved her proximity energy; picking up near the aim."
         if ($Typed) { "PASS typed: Enter in B's window opened the box, the line typed with the keyboard went in, the second Enter sent it to A's screen and not back to B's. Pictures: typed-b-box.png, typed-b-sent.png, typed-a-words.png" }
+        "Reports: $runDirectory"
+        return
+    }
+    if ($Full) {
+        function Start-FullPeer([string]$Role, [string]$Label, [string]$Install, [string[]]$Extra = @()) {
+            $report = Join-Path $runDirectory ($Label + '.json')
+            $log = Join-Path $runDirectory ($Label + '.log')
+            $arguments = @('-batchmode', '-nographics', '-hakoSmoke', ('"{0}"' -f $report), '-hakoSmokePlayers', '8',
+                '-hakoRejoinSmoke', $Role, '-hakoRejoinDir', ('"{0}"' -f $runDirectory), '-hakoRejoinPlayers', '8',
+                '-hakoInstall', $Install, '-logFile', ('"{0}"' -f $log)) + $Extra
+            $process = Start-Process -FilePath $executable -ArgumentList $arguments -WindowStyle Hidden -PassThru
+            $script:processes += $process
+            return [pscustomobject]@{ Process = $process; Report = $report; Role = $Label }
+        }
+        function Wait-FullFlags([string[]]$Names, [int]$Seconds, [string]$What) {
+            $deadline = (Get-Date).AddSeconds($Seconds)
+            do {
+                $missing = @($Names | Where-Object { !(Test-Path -LiteralPath (Join-Path $runDirectory $_)) })
+                if ($missing.Count -eq 0) { return $true }
+                Start-Sleep -Milliseconds 500
+            } until ((Get-Date) -gt $deadline)
+            Write-Host "Timed out after $Seconds s waiting for $What (missing $($missing -join ', '))."
+            return $false
+        }
+        $peers = @()
+        $peers += Start-FullPeer 'full-server' 'full-server' 'futest-server' @('-hakoMode', 'dedicated', '-hakoPort', '7777', '-hakoListen', '127.0.0.1')
+        $ok = Wait-FullFlags @('server.up') 120 'the dedicated room'
+        if ($ok -eq $true) {
+            $peers += Start-FullPeer 'full-a' 'full-p0' 'futest-0'
+            $ok = Wait-FullFlags @('a.joined') 300 'A in the room'
+        }
+        if ($ok -eq $true) {
+            foreach ($seat in 1..7) { $peers += Start-FullPeer 'full-p' ('full-p' + $seat) ('futest-' + $seat) @('-hakoFullSeat', "$seat") }
+            $peers += Start-FullPeer 'full-x' 'full-x' 'futest-x'
+            $ok = Wait-FullFlags @('s.eight') 480 'all eight seated'
+        }
+        if ($ok -eq $true) { $ok = Wait-FullFlags @('x.done') 240 'the ninth turned away' }
+        if ($ok -eq $true) { $ok = Wait-FullFlags @('s.done') 480 'the match with all eight' }
+        $deadline = (Get-Date).AddSeconds(60)
+        do {
+            $missing = @($peers | Where-Object { !(Test-Path -LiteralPath $_.Report) })
+            if ($missing.Count -ne 0) { Start-Sleep -Seconds 1 }
+        } until ($missing.Count -eq 0 -or (Get-Date) -gt $deadline)
+        foreach ($process in @($peers | ForEach-Object Process)) {
+            if (!$process.HasExited) { $null = $process.WaitForExit(20000) }
+        }
+        $failures = @()
+        foreach ($peer in $peers) {
+            if (!(Test-Path -LiteralPath $peer.Report)) { $failures += "$($peer.Role): no report"; continue }
+            $report = Get-Content -Raw -Encoding UTF8 -LiteralPath $peer.Report | ConvertFrom-Json
+            foreach ($check in @($report.checks)) {
+                '{0} {1,-4} {2,-22} {3}' -f $peer.Role.PadRight(12), $(if ($check.pass) { 'PASS' } else { 'FAIL' }), $check.id, $check.detail
+                if (!$check.pass) { $failures += "$($peer.Role) $($check.id)" }
+            }
+            foreach ($problem in @($report.errors)) {
+                "{0} ERROR {1}" -f $peer.Role.PadRight(12), (($problem -split "`n")[0])
+                $failures += "$($peer.Role) logged an error"
+            }
+        }
+        if ($ok -ne $true) { $failures += 'the run stopped early' }
+        if ($failures.Count -ne 0) { throw ("Full check failed: " + (($failures | Select-Object -Unique) -join '; ') + ". Logs: $runDirectory") }
+        "PASS server full: eight in the room (five explorers, her, two watchers), the ninth seen full in the room list and refused, the match ran with all eight, the watchers watched and could not write last words."
         "Reports: $runDirectory"
         return
     }

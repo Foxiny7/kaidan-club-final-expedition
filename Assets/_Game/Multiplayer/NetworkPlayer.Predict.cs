@@ -116,7 +116,12 @@ namespace HakoOnna.Multiplayer
         // Running is each explorer's own (ExplorerStats.Run, 2026-12-09); `character` is everyone's to read, so the
         // owner's stand-in runs as fast as the server's pawn.
         private float GaitSpeed(bool crouched, bool running) =>
-            (crouched ? config.crouchSpeed : running ? config.RunSpeed * (float)Stats.Run : config.WalkSpeed) * ItemSpeed;
+            (crouched ? config.crouchSpeed : running ? config.RunSpeed * (float)Stats.Run : config.WalkSpeed) * ItemSpeed * SpurSpeed;
+
+        // Just hit by her claw: every gait a half faster for a second (the user, 2026-12-10). Server: from the hit
+        // (Wound); the owner on a client: from the news of it (WoundedRpc), so its stand-in runs as the pawn does.
+        private float spurredUntil = -10f;
+        private float SpurSpeed => Time.fixedTime < spurredUntil ? config.clawSpurFactor : 1f;
 
         // ---------------------------------------------------------------- the owner
 

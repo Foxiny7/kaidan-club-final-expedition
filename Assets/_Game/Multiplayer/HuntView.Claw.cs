@@ -7,7 +7,9 @@ namespace HakoOnna.Multiplayer
     // MatchRules.Health.cs). The right button in hunt form: a moment after the press (GameConfig.clawWindupSeconds) the
     // nearest explorer in a cone in front of her chest loses ClawDamage. One swing a second, nothing spent, and no
     // slowing on a hit (“不要减速吧 不然可以一直普通攻击到死”). Only while she is free on the hunt: not holding anyone,
-    // not dazed, not in a pounce. No animation of its own yet (Fable, 2026-12-10); the sounds are 【占位】.
+    // not dazed, not in a pounce. Since 2026-12-10 (the user: “爪击直加后摇 移速不要减半，被挠中的人在1秒内获得50％的
+    // 移速”) the rest of the second after the hit is a recovery in which she cannot pounce either, at full speed
+    // (MatchRules.ClawRecovering), and whoever was hit runs half as fast again for a second (NetworkPlayer.SpurSpeed). No animation of its own yet (Fable, 2026-12-10); the sounds are 【占位】.
     internal sealed partial class HuntView
     {
         private bool clawAsked;
@@ -68,7 +70,7 @@ namespace HakoOnna.Multiplayer
                 nearest = distance;
             }
             if (!struck) return;
-            if (struck.Wound(rules.ClawDamage, at) == HurtOutcome.None) return;
+            if (struck.Wound(rules.ClawDamage, at, true) == HurtOutcome.None) return;
             clawHits++;
             Send();
         }
